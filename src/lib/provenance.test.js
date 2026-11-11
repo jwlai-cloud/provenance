@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { label, runners, checkChange, evaluate, coverage, trailers } from './provenance.js';
+import { HISTORY, REVIEWER_GROUPS, PEOPLE, withKeys } from './sample.js';
+
+const keys = { REQ_TUBE: 'P-1', RC_TUBE: 'P-2', TEST_TUBE: 'P-3', REQ_BATTERY: 'P-4', RC_BATTERY: 'P-5', TEST_BATTERY: 'P-6', REQ_HISTORY: 'P-7' };
+const history = withKeys(HISTORY, keys);
+const byId = (id) => history.changes.find((c) => c.id === id);
+const commit = (author, message = 'x') => ({ sha: 'abcdef123', author, date: '2026-10-01T00:00:00Z', message });
+const change = (commits, extra = {}) => ({ id: 'C', issueKeys: ['P-2'], author: PEOPLE.sam, mergedAt: '2026-10-02T00:00:00Z', commits, approvals: [], ...extra });
+
+test('trailers are read from any line', () => {
+  assert.deepEqual(trailers('Fix\n\nCo-Authored-By: Claude <noreply@anthropic.com>'), [{ key: 'co-authored-by', value: 'Claude <noreply@anthropic.com>' }]);
+});
+
+test('labels follow the source priority and name the source', () => {
+  assert.equal(label(byId('PR-112')).label, 'ai-authored');
+  assert.match(label(byId('PR-112')).source, /agent account: Claude Code/);
+  assert.equal(label(change([commit(PEOPLE.sam, 'x\nAgent-Logs-Url: https://a/b')])).label, 'ai-authored');
+  const assisted = label(byId('PR-118'));
+  assert.equal(assisted.label, 'ai-assisted');
+  assert.match(assisted.source, /Co-Authored-By.*Copilot/);
+  assert.equal(label(change([commit(PEOPLE.sam, 'x\nAssisted-by: claude-code:claude-sonnet-5')])).label, 'ai-assisted');
+  assert.equal(label(change([commit(PEOPLE.sam)])).label, 'human');
+  assert.equal(label(change([commit(null)])).label, 'unknown');
+  assert.equal(label(change([])).label, 'unknown');
+});
+
+test('a co-author who is a human does not make a change AI-assisted', () => {
+  assert.equal(label(change([commit(PEOPLE.sam, 'x\nCo-Authored-By: Dana Lee <dana.lee@pump.example>')])).label, 'human');
+});
+
+test('a Jira agent session counts only inside the change window', () => {
+  assert.match(label(byId('PR-121'), history.agentSessions).source, /Rovo Dev/);
+  const old = [{ issueKey: 'P-7', tool: 'Rovo Dev', by: PEOPLE.alex, at: '2026-01-01T00:00:00Z' }];
+  assert.equal(label(byId('PR-121'), old).label, 'human');
+});
+
+test('the PR author and AI-marked commit authors ran the agent', () => {
+  const r = runners(change([commit(PEOPLE.alex, 'x\nCo-Authored-By: GitHub Copilot <c@github.com>')]));
+  assert.deepEqual([...r].sort(), [PEOPLE.alex.email, PEOPLE.sam.email].sort());
+});
+
+const rcTube = { key: 'P-2', riskClass: 'C', testKeys: ['P-3'] };
+
+test('demo PR-112: no passing test since merge and approver not in Class C reviewers', () => {
+  const r = checkChange({ change: byId('PR-112'), riskControl: rcTube, history, reviewerGroups: REVIEWER_GROUPS });
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.missing.map((m) => m.code), ['test', 'qualified']);
+  assert.match(r.missing[1].text, /not in Class C reviewers \(Alex Kim\)/);
+});
+
+test('approval only by the person who ran the agent is not independent', () => {
+  const c = { ...byId('PR-112'), approvals: [{ ...PEOPLE.sam, at: '2026-10-20T13:00:00Z' }] };
+  const r = checkChange({ change: c, riskControl: rcTube, history, reviewerGroups: REVIEWER_GROUPS });
+  assert.equal(r.missing[0].code, 'independent');
+  assert.match(r.missing[0].text, /Approved only by Sam Patel/);
+});
+
+test('bot approvals do not count', () => {
+  const c = { ...byId('PR-112'), approvals: [{ name: 'ci[bot]', email: 'ci@bots', at: '2026-10-20T13:00:00Z' }] };
+  assert.equal(checkChange({ change: c, riskControl: rcTube, history, reviewerGroups: REVIEWER_GROUPS }).missing[0].code, 'independent');
+});
+
+test('a test that passed before the merge does not count; a later pass does', () => {
+  const fixed = {
+    ...history,
+    testRuns: [...history.testRuns, { id: 'RUN-9', testKey: 'P-3', result: 'passed', at: '2026-11-01T00:00:00Z' }],
+    changes: history.changes.map((c) => (c.id === 'PR-112' ? { ...c, approvals: [...c.approvals, { ...PEOPLE.dana, at: '2026-10-30T00:00:00Z' }] } : c)),
+  };
+  const c = fixed.changes.find((x) => x.id === 'PR-112');
+  assert.deepEqual(checkChange({ change: c, riskControl: rcTube, history: fixed, reviewerGroups: REVIEWER_GROUPS }), { ok: true, missing: [] });
+  const failedLater = { ...fixed, testRuns: [...fixed.testRuns, { id: 'RUN-10', testKey: 'P-3', result: 'failed', at: '2026-11-02T00:00:00Z' }] };
+  assert.equal(checkChange({ change: c, riskControl: rcTube, history: failedLater, reviewerGroups: REVIEWER_GROUPS }).missing[0].code, 'test');
+});
+
+test('no linked test and unmerged changes are named', () => {
+  const r = checkChange({ change: { ...byId('PR-112'), mergedAt: null }, riskControl: { ...rcTube, testKeys: [] }, history, reviewerGroups: REVIEWER_GROUPS });
+  assert.match(r.missing.find((m) => m.code === 'test').text, /No test linked to P-2/);
+});
+
+test('evaluate: human changes and non-risk-control unknowns are not flagged', () => {
+  const tube = evaluate({ requirement: { key: 'P-1' }, riskControls: [rcTube], history, reviewerGroups: REVIEWER_GROUPS });
+  assert.deepEqual(tube.changes.map((c) => [c.id, c.label]), [['PR-101', 'human'], ['PR-112', 'ai-authored']]);
+  assert.deepEqual(tube.gaps.map((g) => g.id), ['GAP-PR-112-P-2-test', 'GAP-PR-112-P-2-qualified']);
+
+  const battery = evaluate({ requirement: { key: 'P-4' }, riskControls: [{ key: 'P-5', riskClass: 'B', testKeys: ['P-6'] }], history, reviewerGroups: REVIEWER_GROUPS });
+  assert.equal(battery.gaps.length, 0);
+
+  const hist = evaluate({ requirement: { key: 'P-7' }, riskControls: [], history, reviewerGroups: REVIEWER_GROUPS });
+  assert.deepEqual(hist.changes.map((c) => c.label), ['unknown', 'ai-assisted']);
+  assert.equal(hist.gaps.length, 0);
+});
+
+test('unknown on a risk-control change is flagged like AI-written', () => {
+  const h = { ...history, changes: [{ ...byId('PR-101'), id: 'PR-X', commits: [commit(null)], approvals: [] }] };
+  const r = evaluate({ requirement: { key: 'P-1' }, riskControls: [rcTube], history: h, reviewerGroups: REVIEWER_GROUPS });
+  assert.equal(r.changes[0].label, 'unknown');
+  assert.ok(r.gaps.length > 0);
+});
+
+test('attribution coverage counts known labels', () => {
+  assert.deepEqual(coverage(history), { known: 4, total: 5, percent: 80 });
+});
