@@ -1,0 +1,25 @@
+# 0003. Generate the change-control record in Confluence and freeze it with a hash
+
+Date: 2026-11-11
+Status: Accepted
+
+## Context
+
+The output auditors see is a per-release record: trace matrix, AI-written changes, reviewers, tests, open exceptions. It must be readable, linkable and provably unchanged after sign-off.
+
+## Decision
+
+- The Audit Prep `rovo:agent` (and a "Generate record" button) builds the record in Confluence.
+- The tables (trace matrix, changes, reviewers, tests) are built by plain code from stored data. `claude-opus-5` writes only the summary narrative (shared ADR 0004), and every claim in it must cite a row ID or it is dropped.
+- On sign-off, we store the Confluence page version number and a SHA-256 of the page body in Forge storage. The panel shows "record changed since sign-off" if they no longer match.
+
+## Alternatives considered
+
+- **Model writes the whole record.** Risk of invented rows in an audit document.
+- **PDF export only.** Harder to link and review; Confluence can export PDF anyway.
+- **Confluence page restrictions as the freeze.** Admins can lift them silently; a stored hash shows any change.
+
+## Consequences
+
+- The record template comes from the QA/RA advisor interview.
+- Forge storage holds a small sign-off entry per release.
