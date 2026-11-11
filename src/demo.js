@@ -1,0 +1,152 @@
+// "Load demo data" (shared ADR 0003). Three short steps, each well under the 25 s resolver
+// limit, run as the current user (a Jira admin). Safe to run twice.
+import { randomUUID } from 'node:crypto';
+import { asUser, route, jira, adf } from './atlassian.js';
+import { loadProject, saveHistory, saveConfig, syncGaps, searchKeys, TYPES } from './data.js';
+import { ISSUES, HISTORY, REVIEWER_GROUPS, withKeys } from './lib/sample.js';
+
+export const PROJECT_KEY = 'PROV';
+const PROJECT_NAME = 'Insulin Pump (Provenance demo)';
+const WORKFLOW = 'Provenance requirement workflow (demo)';
+const WORKFLOW_SCHEME = 'Provenance demo workflow scheme';
+const ISSUE_TYPE_SCHEME = 'Provenance demo issue types';
+export const VALIDATOR_KEY = 'prov-verified-validator';
+
+const DESCRIPTIONS = {
+  [TYPES.requirement]: 'What the product must do (Provenance).',
+  [TYPES.riskControl]: 'A control that reduces a hazard. Label risk-class-A to risk-class-C (Provenance).',
+  [TYPES.test]: 'A verification test for a risk control (Provenance).',
+};
+
+async function ensureIssueTypes(user) {
+  const all = await jira(user, route`/rest/api/3/issuetype`);
+  const ids = {};
+  for (const name of Object.values(TYPES)) {
+    const found = all.find((t) => t.name === name && !t.scope);
+    ids[name] = found ? found.id : (await jira(user, route`/rest/api/3/issuetype`, { body: { name, description: DESCRIPTIONS[name], type: 'standard' } })).id;
+  }
+  return ids;
+}
+
+// The Requirement workflow: To Do -> In Progress -> Verified, with our validator on "Mark verified".
+async function ensureWorkflow(user, validatorKey) {
+  const found = await jira(user, route`/rest/api/3/workflows/search?workflowName=${WORKFLOW}`);
+  if ((found.values ?? []).some((w) => w.name === WORKFLOW)) return { created: false };
+  const statuses = await jira(user, route`/rest/api/3/status`);
+  const ref = (name, category) => {
+    const s = statuses.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    return { ...(s ? { id: s.id } : {}), name, statusCategory: category, statusReference: name.replace(/\s/g, '-').toLowerCase(), description: '' };
+  };
+  const st = [ref('To Do', 'TODO'), ref('In Progress', 'IN_PROGRESS'), ref('Verified', 'DONE')];
+  const [todo, doing, verified] = st.map((s) => s.statusReference);
+  const validators = validatorKey
+    ? [{ ruleKey: 'forge:expression-validator', parameters: { key: validatorKey, config: '{}', id: randomUUID(), disabled: 'false', tag: '' } }]
+    : [];
+  const t = (id, name, type, to, from = [], extra = {}) => ({
+    id, name, type, toStatusReference: to, description: '', actions: [], triggers: [], properties: {}, validators: [],
+    links: from.map((f) => ({ fromStatusReference: f })),
+    ...extra,
+  });
+  await jira(user, route`/rest/api/3/workflows/create`, {
+    body: {
+      scope: { type: 'GLOBAL' },
+      statuses: st,
+      workflows: [
+        {
+          name: WORKFLOW,
+          description: 'Created by Provenance demo data. "Mark verified" is blocked while a verification gap is open.',
+          startPointLayout: { x: -100, y: -150 },
+          statuses: st.map((s, i) => ({ statusReference: s.statusReference, layout: { x: 120 + i * 200, y: 0 }, properties: {} })),
+          transitions: [
+            t('1', 'Create', 'INITIAL', todo),
+            t('11', 'Start work', 'DIRECTED', doing, [todo]),
+            t('21', 'Mark verified', 'DIRECTED', verified, [todo, doing], { validators }),
+            t('31', 'Reopen', 'GLOBAL', todo),
+          ],
+        },
+      ],
+    },
+  });
+  return { created: true };
+}
+
+async function findWorkflowScheme(user) {
+  const res = await jira(user, route`/rest/api/3/workflowscheme?maxResults=50`);
+  return (res.values ?? []).find((s) => s.name === WORKFLOW_SCHEME);
+}
+
+async function findIssueTypeScheme(user) {
+  const res = await jira(user, route`/rest/api/3/issuetypescheme?maxResults=50&queryString=${ISSUE_TYPE_SCHEME}`);
+  return (res.values ?? []).find((s) => s.name === ISSUE_TYPE_SCHEME);
+}
+
+// Step 1: issue types, workflow with "Verified" and the validator, schemes, project.
+export async function demoSetup({ accountId, validatorKey }) {
+  const user = asUser();
+  const typeIds = await ensureIssueTypes(user);
+  try {
+    const p = await jira(user, route`/rest/api/3/project/${PROJECT_KEY}`);
+    return { projectKey: p.key, existed: true, validator: 'unchanged' };
+  } catch (e) {
+    if (e.status !== 404) throw e;
+  }
+  const wf = await ensureWorkflow(user, validatorKey);
+  const wfScheme = (await findWorkflowScheme(user)) ?? (await jira(user, route`/rest/api/3/workflowscheme`, { body: { name: WORKFLOW_SCHEME, description: 'Provenance demo data', defaultWorkflow: WORKFLOW } }));
+  const itScheme =
+    (await findIssueTypeScheme(user))?.id ??
+    (
+      await jira(user, route`/rest/api/3/issuetypescheme`, {
+        body: { name: ISSUE_TYPE_SCHEME, description: 'Provenance demo data', defaultIssueTypeId: typeIds[TYPES.requirement], issueTypeIds: Object.values(typeIds) },
+      })
+    ).issueTypeSchemeId;
+  await jira(user, route`/rest/api/3/project`, {
+    body: {
+      key: PROJECT_KEY,
+      name: PROJECT_NAME,
+      description: 'Demo data created by Provenance. Safe to delete.',
+      projectTypeKey: 'software',
+      leadAccountId: accountId,
+      assigneeType: 'UNASSIGNED',
+      issueTypeScheme: Number(itScheme),
+      workflowScheme: Number(wfScheme.id),
+    },
+  });
+  return { projectKey: PROJECT_KEY, existed: false, validator: validatorKey ? (wf.created ? 'added' : 'existing workflow') : 'missing' };
+}
+
+// Step 2: requirements, risk controls, tests and their links.
+export async function demoIssues() {
+  const user = asUser();
+  const keyOf = {};
+  for (const item of ISSUES) {
+    const existing = await searchKeys(`project = "${PROJECT_KEY}" AND summary ~ "\\"${item.summary.replace(/"/g, '')}\\"" ORDER BY key ASC`);
+    if (existing.length) {
+      keyOf[item.ref] = existing[0];
+      continue;
+    }
+    const created = await jira(user, route`/rest/api/3/issue`, {
+      body: {
+        fields: {
+          project: { key: PROJECT_KEY },
+          issuetype: { name: item.type },
+          summary: item.summary,
+          description: adf(item.text, 'Demo data created by Provenance.'),
+          labels: ['provenance-demo', ...(item.riskClass ? [`risk-class-${item.riskClass}`] : [])],
+        },
+      },
+    });
+    keyOf[item.ref] = created.key;
+    for (const target of item.links ?? []) {
+      await jira(user, route`/rest/api/3/issueLink`, { body: { type: { name: 'Relates' }, inwardIssue: { key: keyOf[target] }, outwardIssue: { key: created.key } } });
+    }
+  }
+  return { keyOf };
+}
+
+// Step 3: import the bundled change history and reviewer groups, then check and comment.
+export async function demoHistory({ keyOf }) {
+  const { config } = await loadProject(PROJECT_KEY);
+  await saveHistory(PROJECT_KEY, { ...withKeys(HISTORY, keyOf), keyOf, importedAt: new Date().toISOString() });
+  await saveConfig(PROJECT_KEY, { ...config, reviewerGroups: REVIEWER_GROUPS, commented: [] });
+  return syncGaps(PROJECT_KEY);
+}

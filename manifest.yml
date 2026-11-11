@@ -1,4 +1,163 @@
-modules: {}
+modules:
+  llm:
+    - key: prov-llm
+      model:
+        - claude
+  jira:globalPage:
+    - key: prov-home
+      title: Provenance
+      route: provenance
+      resource: home-ui
+      render: native
+      resolver:
+        function: resolver
+  jira:issuePanel:
+    - key: prov-issue-panel
+      title: Provenance
+      resource: panel-ui
+      render: native
+      resolver:
+        function: resolver
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  jira:workflowValidator:
+    - key: prov-verified-validator
+      name: Provenance verification check
+      description: Blocks the transition while an AI-written or unknown change on a linked risk control lacks independent approval, a passing test after merge, or a qualified reviewer.
+      function: validate-verified
+  rovo:agent:
+    - key: prov-audit-prep
+      name: Audit Prep
+      description: Answers auditor questions about how regulated requirements were built and verified, with every claim linked to evidence.
+      prompt: resource:agent-prompt;agent.txt
+      conversationStarters:
+        - "Auditor mode: show every AI-written change to alarm handling in release 2.3"
+        - Trace requirement PROV-1
+        - Why can PROV-1 not be marked Verified?
+      actions:
+        - trace_requirement
+        - explain_gap
+        - find_changes
+        - answer_audit_question
+      skills:
+        - trace-regulated-changes
+  rovo:skill:
+    - key: trace-regulated-changes
+      source:
+        dir: skills/trace-regulated-changes
+      dependencies:
+        tools:
+          - trace_requirement
+          - explain_gap
+          - find_changes
+  action:
+    - key: trace_requirement
+      name: Trace requirement
+      function: action-trace
+      actionVerb: GET
+      description: Trace a requirement work item to its risk controls, code changes (with AI authorship label and its evidence), approvals, tests and open verification gaps.
+      inputs:
+        key:
+          title: Work item key
+          type: string
+          required: true
+          description: Key of the requirement or risk control, for example PROV-1.
+    - key: explain_gap
+      name: Explain verification gap
+      function: action-gap
+      actionVerb: GET
+      description: Explain which verification conditions are missing for a requirement or risk control, and why it cannot be marked Verified.
+      inputs:
+        key:
+          title: Work item key
+          type: string
+          required: true
+          description: Key of the requirement or risk control, for example PROV-1.
+    - key: find_changes
+      name: Find changes
+      function: action-find
+      actionVerb: GET
+      description: Find code changes by authorship label (human, ai-authored, ai-assisted, unknown or ai), component or release, with evidence row IDs.
+      inputs:
+        label:
+          title: Authorship label
+          type: string
+          required: false
+          description: human, ai-authored, ai-assisted, unknown, or ai for any AI-written change.
+        component:
+          title: Component
+          type: string
+          required: false
+          description: Component or topic, for example Alarms.
+        release:
+          title: Release
+          type: string
+          required: false
+          description: Release number, for example 2.3.
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Jira project key. Defaults to PROV.
+    - key: answer_audit_question
+      name: Answer auditor question
+      function: action-answer
+      actionVerb: GET
+      description: Auditor mode. Answer an auditor's question from stored evidence. Returns only claims that cite evidence row IDs, with links.
+      inputs:
+        question:
+          title: Auditor question
+          type: string
+          required: true
+          description: The auditor's question, word for word.
+        release:
+          title: Release
+          type: string
+          required: false
+          description: Release number to limit the evidence, for example 2.3.
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Jira project key. Defaults to PROV.
+  consumer:
+    - key: prov-job-consumer
+      queue: prov-jobs
+      function: run-job
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: run-job
+      handler: index.runJob
+      timeoutSeconds: 300
+    - key: validate-verified
+      handler: index.validateVerified
+    - key: action-trace
+      handler: index.traceRequirementAction
+    - key: action-gap
+      handler: index.explainGapAction
+    - key: action-find
+      handler: index.findChangesAction
+    - key: action-answer
+      handler: index.answerAuditQuestionAction
+resources:
+  - key: home-ui
+    path: src/frontend/home.jsx
+  - key: panel-ui
+    path: src/frontend/panel.jsx
+  - key: agent-prompt
+    path: prompts
+permissions:
+  scopes:
+    - storage:app
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - manage:jira-configuration
+    - manage:jira-project
+    - read:page:confluence
+    - write:page:confluence
+    - read:space:confluence
+    - write:space:confluence
 app:
   runtime:
     name: nodejs22.x

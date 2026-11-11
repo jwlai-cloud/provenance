@@ -102,3 +102,17 @@ test('unknown on a risk-control change is flagged like AI-written', () => {
 test('attribution coverage counts known labels', () => {
   assert.deepEqual(coverage(history), { known: 4, total: 5, percent: 80 });
 });
+
+test('claims without a known row ID are dropped', async () => {
+  const { keepCited } = await import('./provenance.js');
+  const r = keepCited(
+    [
+      { text: 'PR-112 was written by an agent.', rowIds: ['PR-112'] },
+      { text: 'Everything was tested.', rowIds: [] },
+      { text: 'PR-999 was fine.', rowIds: ['PR-999'] },
+      { text: 'Mixed.', rowIds: ['PR-112', 'BOGUS'] },
+    ],
+    ['PR-112', 'RUN-1'],
+  );
+  assert.deepEqual(r, { claims: [{ text: 'PR-112 was written by an agent.', rowIds: ['PR-112'] }, { text: 'Mixed.', rowIds: ['PR-112'] }], dropped: 2 });
+});

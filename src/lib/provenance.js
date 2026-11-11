@@ -153,3 +153,18 @@ export function coverage(history) {
   const known = all.filter((c) => label(c, history.agentSessions).label !== 'unknown').length;
   return { known, total: all.length, percent: all.length ? Math.round((100 * known) / all.length) : 0 };
 }
+
+// Model output rule (ADR 0003, 0005): every claim must cite at least one known row ID,
+// and only known IDs survive. Claims citing nothing real are dropped.
+export function keepCited(claims, validIds) {
+  const valid = new Set(validIds);
+  const kept = [];
+  let dropped = 0;
+  for (const c of claims ?? []) {
+    const rowIds = (Array.isArray(c?.rowIds) ? c.rowIds : []).map(String).filter((id) => valid.has(id));
+    const text = String(c?.text ?? '').trim();
+    if (text && rowIds.length) kept.push({ text, rowIds });
+    else dropped++;
+  }
+  return { claims: kept, dropped };
+}
