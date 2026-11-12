@@ -38,7 +38,7 @@ async function ensureWorkflow(user, validatorKey) {
   const statuses = await jira(user, route`/rest/api/3/status`);
   const ref = (name, category) => {
     const s = statuses.find((x) => x.name.toLowerCase() === name.toLowerCase());
-    return { ...(s ? { id: s.id } : {}), name, statusCategory: category, statusReference: name.replace(/\s/g, '-').toLowerCase(), description: '' };
+    return { ...(s ? { id: s.id } : {}), name, statusCategory: category, statusReference: randomUUID(), description: '' };
   };
   const st = [ref('To Do', 'TODO'), ref('In Progress', 'IN_PROGRESS'), ref('Verified', 'DONE')];
   const [todo, doing, verified] = st.map((s) => s.statusReference);
