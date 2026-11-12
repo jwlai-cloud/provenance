@@ -259,3 +259,11 @@ test('checkArgs: inherited keys do not pass additionalProperties or required', (
   assert.match(checkArgs(t, { k: 'a' }).error, /toString: required/);
   assert.match(checkArgs(t, JSON.parse('{"k":"a","__proto__":{"x":1}}')).error, /__proto__: not allowed/);
 });
+
+test('an assistant turn with only tool calls carries no empty text (Forge rejects it)', async () => {
+  const { agent, queue, chat } = setup([callTools(['get_issue', { key: 'X-1' }]), say('ok')]);
+  await agent.start({ goal: 'g' });
+  await drain(agent, queue);
+  const turn = chat.requests[1].messages.find((m) => m.role === 'assistant');
+  assert.deepEqual(turn.content, []);
+});
