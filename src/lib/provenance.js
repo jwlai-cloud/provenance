@@ -100,8 +100,8 @@ export function checkChange({ change, riskControl, history, reviewerGroups = {} 
       code: 'independent',
       text: approvals.length
         ? approvals.some((a) => !isAgent(a) && !comparable(a))
-          ? `Cannot confirm ${approvals.map((a) => a.name).join(', ')} did not run the agent: the agent runner has no linked account`
-          : `Approved only by ${approvals.map((a) => a.name).join(', ')}, who ran the agent or is a bot`
+          ? `Cannot confirm ${approvals.map((a) => a.name).sort().join(', ')} did not run the agent: the agent runner has no linked account`
+          : `Approved only by ${approvals.map((a) => a.name).sort().join(', ')}, who ran the agent or is a bot`
         : 'No human approval',
     });
   }
@@ -128,7 +128,7 @@ export function checkChange({ change, riskControl, history, reviewerGroups = {} 
     missing.push({
       code: 'qualified',
       text: independent.length
-        ? `Approver not in Class ${riskControl.riskClass} reviewers (${independent.map((a) => a.name).join(', ')})`
+        ? `Approver not in Class ${riskControl.riskClass} reviewers (${independent.map((a) => a.name).sort().join(', ')})`
         : `No approval from Class ${riskControl.riskClass} reviewers`,
     });
   }

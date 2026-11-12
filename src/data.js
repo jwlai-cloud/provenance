@@ -1,5 +1,6 @@
 // Reads the trace graph from Jira and the change history from project properties,
 // then runs the pure rules. Used by the panel, the validator, the Rovo actions and the record.
+import { createHash } from 'node:crypto';
 import { asApp, route, jira, getProjectProperty, setProjectProperty, addComment } from './atlassian.js';
 import { evaluate, label, coverage, latestRun } from './lib/provenance.js';
 
@@ -95,7 +96,7 @@ export async function trace(key, loaded) {
     riskControls,
     changes: full,
     gaps,
-    historySource: history.source ?? null,
+    historySource: historySource(history),
   };
 }
 
@@ -122,27 +123,44 @@ export async function projectSummary(projectKey) {
   return { ...loaded, traces, coverage: coverage(loaded.history), changes: labelledChanges(loaded.history) };
 }
 
+// What the change history comes from, from the data itself: sample data, Bitbucket repositories or both.
+export function historySource(history) {
+  const parts = [];
+  if (history.keyOf) parts.push('bundled sample history (demo data)');
+  const repos = [...new Set((history.changes ?? []).filter((c) => c.origin === 'bitbucket').map((c) => c.id.replace(/-PR-\d+$/, '')))];
+  if (repos.length) parts.push(`Bitbucket ${repos.join(', ')}`);
+  return parts.length ? parts.join(' and ').replace(/^./, (c) => c.toUpperCase()) : null;
+}
+
+// A reported gap is remembered with a hash of its wording, so a gap whose wording changes (for example
+// "Change not merged yet" becoming "No passing test since this change merged") is reported again.
+const gapMark = (issueKey, g) => `${issueKey}:${g.id}#${createHash('sha256').update(g.text).digest('hex').slice(0, 12)}`;
+const reported = (before, issueKey, g) => before.has(gapMark(issueKey, g)) || before.has(`${issueKey}:${g.id}`); // older marks had no hash
+
 /**
  * Recompute gaps for the project and comment on each requirement and risk control where a
- * gap is newly open. The issue panel is collapsed by default, so a comment is how people see it.
+ * gap is newly open or its wording changed. The issue panel is collapsed by default, so a comment is
+ * how people see it.
  */
 export async function syncGaps(projectKey) {
   const summary = await projectSummary(projectKey);
   const before = new Set(summary.config.commented ?? []);
+  const seenIds = new Set([...before].map((m) => m.split('#')[0]));
   const now = [];
   for (const t of summary.traces) {
-    const fresh = t.gaps.filter((g) => !before.has(`${t.issue.key}:${g.id}`));
+    const fresh = t.gaps.filter((g) => !reported(before, t.issue.key, g));
     // Gaps already reported stay reported; new ones count only once their comment is posted,
     // so a failed comment is tried again next time.
-    now.push(...t.gaps.filter((g) => before.has(`${t.issue.key}:${g.id}`)).map((g) => `${t.issue.key}:${g.id}`));
+    now.push(...t.gaps.filter((g) => reported(before, t.issue.key, g)).map((g) => gapMark(t.issue.key, g)));
     if (!fresh.length) continue;
+    const changed = fresh.every((g) => seenIds.has(`${t.issue.key}:${g.id}`));
     let posted = true;
     for (const target of new Set([t.issue.key, ...fresh.map((g) => g.riskControl)])) {
       await addComment(asApp(), target, [
-        [`Provenance: a verification gap opened on ${t.issue.key} (${t.issue.summary}).`],
+        [`Provenance: ${changed ? 'a verification gap changed' : 'a verification gap opened'} on ${t.issue.key} (${t.issue.summary}).`],
         ...fresh.map((g) => {
           const c = t.changes.find((x) => x.id === g.changeId);
-          return [`${g.changeId} (${c?.label}, ${c?.source}) on risk control ${g.riskControl}: ${g.text}.`];
+          return [`${seenIds.has(`${t.issue.key}:${g.id}`) ? 'Now: ' : ''}${g.changeId} (${c?.label}, ${c?.source}) on risk control ${g.riskControl}: ${g.text}.`];
         }),
         [`"Verified" is blocked until these are closed. Open the Provenance panel on ${t.issue.key} for details.`],
       ]).catch((e) => {
@@ -150,7 +168,7 @@ export async function syncGaps(projectKey) {
         console.warn(`could not comment on ${target}: ${e.message}`);
       });
     }
-    if (posted) now.push(...fresh.map((g) => `${t.issue.key}:${g.id}`));
+    if (posted) now.push(...fresh.map((g) => gapMark(t.issue.key, g)));
   }
   // Keep only open gaps, so a gap that closes and opens again is reported again.
   await saveConfig(projectKey, { ...summary.config, commented: now });
