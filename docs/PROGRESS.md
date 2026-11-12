@@ -99,4 +99,5 @@
 - Audit Prep was listed twice in Rovo (one per product install). Reinstalled with `app.compatibility` (Jira required, Confluence optional): one installation, Audit Prep listed once (checked in the Rovo picker), and it answers the auditor question.
 - Re-ran Load demo data on the new install: demo state kept (it is in Jira project properties). Forge-storage state is gone (webhook secrets, agent run history). The Bitbucket webhook needs the new URL and the new secret.
 - Rovo prompt: never build a URL; changes without a link are cited as plain text (the model had made up Jira links for change IDs).
-- Dev-site only: the signed curl test PRs from the made-up repo demo-ws/pump-firmware still show "Can't find link" in Rovo answers. A judge's install never has them.
+- Re-checked after the prompt change: sample changes are cited as plain text; the only "Can't find link" left is for the signed curl test PRs from the made-up repo demo-ws/pump-firmware (dev site only; a judge's install never has them).
+- Read tools refuse keys from outside the run's project, and writes refuse requirement or test keys outside it (the runtime does not enforce schema patterns yet, hub #26). The record step says Confluence must be connected instead of failing with an API error.

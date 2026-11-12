@@ -32,6 +32,14 @@ const changeIdOf = (s) => {
 };
 // A model can pass a repository or other name as projectKey; only a real Jira project key counts,
 // else the work item's prefix, the run's project, or the demo project.
+// Read tools stay in the run's project: a key from another project (steered by text in a PR title or
+// commit) is refused. The runtime does not yet enforce schema patterns (hub #26), so this is checked here.
+const inScope = (key, ctx) => {
+  const k = issueKey(key);
+  const project = ctx?.input?.projectKey && up(ctx.input.projectKey);
+  if (project && k.split('-')[0] !== project) throw new Error(`${k} is outside this run's project ${project}.`);
+  return k;
+};
 const projectOf = (projectKey, key, ctx) => {
   // An agent run is scoped to its project: model-supplied keys can't reach another project.
   if (ctx?.input?.projectKey) return up(ctx.input.projectKey);
@@ -47,7 +55,7 @@ const projectOf = (projectKey, key, ctx) => {
  * the same checks run against the trace of the given requirement.
  */
 async function bindWrite(deps, ctx, { requirementKey, changeId }) {
-  const req = issueKey(requirementKey);
+  const req = inScope(requirementKey, ctx);
   const id = changeIdOf(changeId);
   if (ctx?.input?.requirementKey && req !== up(ctx.input.requirementKey)) throw new Error(`This run is about ${ctx.input.requirementKey}, not ${req}.`);
   if (ctx?.input?.changeId && id !== ctx.input.changeId) throw new Error(`This run is about ${ctx.input.changeId}, not ${id}.`);
@@ -95,7 +103,7 @@ export function makeTools(deps) {
     effect: 'read',
     schema: obj({ key: str('Work item key of a requirement or risk control, e.g. PROV-1') }, ['key']),
     async run({ key }, ctx) {
-      return citeTrace(await deps.trace(issueKey(key)), ctx);
+      return citeTrace(await deps.trace(inScope(key, ctx)), ctx);
     },
   };
 
@@ -105,7 +113,7 @@ export function makeTools(deps) {
     effect: 'read',
     schema: obj({ key: str('Work item key of a requirement or risk control') }, ['key']),
     async run({ key }, ctx) {
-      const t = await deps.trace(issueKey(key));
+      const t = await deps.trace(inScope(key, ctx));
       return {
         workItem: { ...t.issue, cite: ctx.cite(t.issue.key) },
         rule: RULE,
@@ -196,8 +204,8 @@ export function makeTools(deps) {
     effect: 'read',
     schema: obj({ testKey: str('Test work item key, e.g. PROV-3'), projectKey: str('Jira project key; defaults to PROV') }, ['testKey']),
     async run({ testKey, projectKey }, ctx) {
-      const key = issueKey(testKey);
-      const { history } = await deps.loadProject(projectOf(projectKey, key));
+      const key = inScope(testKey, ctx);
+      const { history } = await deps.loadProject(projectOf(projectKey, key, ctx));
       const runs = history.testRuns.filter((r) => r.testKey === key).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
       return { test: { key, cite: ctx.cite(key) }, latest: latestRun(key, history.testRuns)?.id ?? null, runs: runs.slice(0, 20).map((r) => ({ ...r, cite: ctx.cite(r.id) })) };
     },
@@ -245,7 +253,7 @@ export function makeTools(deps) {
       ['testKey', 'changeId'],
     ),
     async run({ testKey, changeId, requirementKey }, ctx) {
-      const key = issueKey(testKey);
+      const key = inScope(testKey, ctx);
       const requirement = ctx?.input?.requirementKey ?? requirementKey;
       if (!requirement) throw new Error('Give the requirement the change belongs to.');
       const { id, gaps, rcs } = await bindWrite(deps, ctx, { requirementKey: requirement, changeId });
