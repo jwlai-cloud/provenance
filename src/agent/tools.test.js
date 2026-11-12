@@ -141,7 +141,7 @@ test('record_verdict is checked by the rules', async () => {
   assert.equal((await tools.record_verdict.run({ changeId: 'PR-999', verdict: 'could_not_check' }, missing)).recorded, true);
 });
 
-test('crafted out-of-scope keys are refused in code (the runtime does not enforce schema patterns yet)', async () => {
+test('crafted out-of-scope keys are refused in code, beyond what schema patterns can check', async () => {
   const tools = makeTools(fakeDeps());
   const run = { ...ctx('c9'), input: { requirementKey: 'PROV-1', changeId: 'PR-112', projectKey: 'PROV' } };
   await assert.rejects(tools.trace_requirement.run({ key: 'HR-7' }, run), /outside this run's project PROV/);
@@ -152,4 +152,18 @@ test('crafted out-of-scope keys are refused in code (the runtime does not enforc
   await assert.rejects(tools.get_change.run({ changeId: 'PR-112" OR 1=1' }, run), /Not a change ID/);
   // Without a run (Rovo actions), keys from any project the app can read are allowed.
   assert.equal((await tools.trace_requirement.run({ key: 'PROV-1' }, ctx())).requirement.key, 'PROV-1');
+});
+
+test('the runtime checks argument patterns before a tool runs', async () => {
+  const { defineTools, checkArgs } = await import('@codegeist/agent');
+  const defined = defineTools(Object.values(makeTools(fakeDeps())));
+  const tool = (n) => defined.get(n);
+  assert.equal(checkArgs(tool('trace_requirement'), { key: 'PROV-1' }).ok, true);
+  assert.equal(checkArgs(tool('trace_requirement'), { key: 'PROV-1 OR project = HR' }).ok, false);
+  assert.equal(checkArgs(tool('get_change'), { changeId: 'PR-112" OR 1=1' }).ok, false);
+  assert.equal(checkArgs(tool('find_changes'), { label: 'everything' }).ok, false);
+  assert.equal(checkArgs(tool('request_qualified_review'), { requirementKey: 'PROV-1', changeId: 'PR-112', riskClass: 'Z' }).ok, false);
+  assert.equal(checkArgs(tool('get_change'), { changeId: 'PR-112', extra: 1 }).ok, false);
+  assert.equal(checkArgs(tool('find_changes'), { label: 'AI', release: 'Release 2.4' }).ok, true);
+  assert.equal(checkArgs(tool('get_change'), { changeId: 'one-atlas-vzzq/pump-firmware-PR-1' }).ok, true);
 });
