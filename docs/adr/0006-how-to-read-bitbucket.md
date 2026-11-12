@@ -14,7 +14,7 @@ Adding those scopes to the manifest fails `forge lint`:
 Provenance is a Jira and Confluence app (site scopes). So one Forge app cannot both gate a Jira transition and call the Bitbucket API. Checked on 2026-11-12 with Forge CLI 15.1.0.
 
 What does work today:
-- `src/lib/bitbucket.js` maps Bitbucket Cloud REST 2.0 objects to the change shape the rules use: pull request, participants, commits, and app accounts. It is unit tested with fixtures shaped like the OpenAPI spec. Any option below can reuse it, because Bitbucket webhooks send the same `pullrequest` object.
+- `src/lib/bitbucket.js` maps Bitbucket Cloud REST 2.0 objects to the change shape the rules use: pull request, participants, commits, and app accounts. It is unit tested with fixtures shaped like the OpenAPI spec. Options 1 and 2 can reuse it, because webhooks and the Bitbucket API send the same `pullrequest` object.
 - Bitbucket hides emails, so approvers are now matched by Atlassian account ID. Reviewer groups can list account IDs as well as emails.
 
 ## Options
@@ -22,8 +22,9 @@ What does work today:
 1. **Bitbucket webhooks into a Jira-side web trigger (recommended).**
    - A repo admin adds one webhook in Bitbucket pointing at the app's web trigger URL. The app shows the URL.
    - Events: `pullrequest:fulfilled` and `pullrequest:approved` carry the pull request with participants, approvals and merge commit. `repo:push` carries commits with messages (trailers) and authors. These payload contents are from memory of the Bitbucket webhook docs; confirm them against a real payload before building.
-   - For: inbound only, so no stored credentials and no outbound egress (keeps "Runs on Atlassian"). Works for every Bitbucket plan. One app to install.
-   - Against: only sees changes after the webhook is added. The URL is the only secret. Push payloads can truncate long commit lists, so a big PR may have commits without messages, which labels them `unknown` rather than guessing.
+   - For: inbound only, so no outbound egress (keeps "Runs on Atlassian"). One app to install.
+   - Security: set a webhook secret in Bitbucket and verify the HMAC signature header on every post before any write; reject unsigned posts. Otherwise anyone who learns the URL could post a fake approved PR. The secret is stored with Forge secret storage.
+   - Against: only sees changes after the webhook is added. A late event for an old copy of a PR must not overwrite a newer one (keep the record with the newer `updated_on`). Push payloads can truncate long commit lists, so a big PR may have commits without messages, which labels them `unknown` rather than guessing.
 2. **A second Forge app on the Bitbucket workspace.**
    - For: the documented way to read Bitbucket from Forge, including history.
    - Against: it still cannot write to Jira (same scope rule), so it must send data to the Jira app over a web trigger anyway. That means two apps to install, two listings and egress between them.
@@ -35,7 +36,7 @@ What does work today:
 
 ## Recommendation
 
-Option 1. It keeps one app, needs no secrets and keeps the judge path unchanged (bundled sample history). The 25 Nov kill criterion ("label one real PR, raise one correct flag") becomes: add the webhook to a test repo, merge a PR with a `Co-Authored-By: Claude` trailer that names a PROV risk control, and see the flag.
+Option 1. It keeps one app, needs only a webhook secret, and keeps the judge path unchanged (bundled sample history). The 25 Nov kill criterion ("label one real PR, raise one correct flag") becomes: add the webhook to a test repo, merge a PR with a `Co-Authored-By: Claude` trailer that names a PROV risk control, and see the flag.
 
 ## Needs from the user
 
