@@ -39,3 +39,8 @@
 - The root-workspaces request is no longer needed: the app builds alone with `vendor/llm`.
 - README with judge steps (#4). Not yet walked on a site: blocked on the dev-site sign-in (#1).
 - Found in review, for #1: if the demo workflow already exists without the validator (an earlier run had no validator key), the loader reports 'existing workflow' and the page shows no warning. Fix while testing the loader.
+
+## 2026-11-12 — session 3 (Bitbucket, #5)
+- Done: `src/lib/bitbucket.js` maps Bitbucket PRs, commits and approvals to changes, with 6 tests (20 tests in total). People are now matched by email or Atlassian account ID, because Bitbucket hides emails.
+- Found: a Forge app cannot mix Bitbucket workspace scopes with Jira/Confluence site scopes (`forge lint`: "Workspace scopes can not be used with site scopes"). So the planned `requestBitbucket` reader cannot ship in this app. Options are in ADR 0006 (Proposed). Recommended: Bitbucket webhooks into a Jira web trigger.
+- Blocked: #5 needs the user's decision on ADR 0006 and a Bitbucket workspace with a test repo.
