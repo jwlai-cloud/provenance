@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { asUser, route, jira } from './atlassian.js';
 import { loadProject, saveHistory, syncGaps } from './data.js';
 import {
-  verifySignature, header, sha, isRepoName, claimedRepo, pushedCommits, isPullRequestEvent, slimPullRequestPayload, consistent,
+  verifyDelivery, header, sha, isRepoName, claimedRepo, pushedCommits, isPullRequestEvent, slimPullRequestPayload, consistent,
   pullRequestChange, slimCommit, mergeWebhookChange, projectsOf, fitHistory,
 } from './lib/webhook.js';
 
@@ -31,7 +31,11 @@ export async function onBitbucket(request) {
     // Each repo has its own secret, so a leaked one affects that repo only. No secret: refused.
     const repo = claimedRepo(request.body);
     const secret = repo && (await kvs.getSecret(secretKey(repo)));
-    if (!verifySignature(secret, request.body, header(request.headers, 'x-hub-signature'))) return reply('unauthorized');
+    if (!verifyDelivery(secret, request.body, header(request.headers, 'x-hub-signature'))) {
+      // No secret or body content in logs: only what is needed to see why a delivery was refused.
+      console.warn(`bitbucket refused: repo=${repo ?? 'none'} secret=${secret ? 'set' : 'missing'} signature=${header(request.headers, 'x-hub-signature') ? 'present' : 'missing'} bodyLength=${request.body.length}`);
+      return reply('unauthorized');
+    }
     const payload = JSON.parse(request.body);
     const eventKey = header(request.headers, 'x-event-key') ?? '';
     // Field names only, so the first real delivery confirms the payload fields we rely on.
