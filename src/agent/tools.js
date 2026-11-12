@@ -30,7 +30,33 @@ const changeIdOf = (s) => {
   if (!/^[A-Za-z0-9][\w./-]{0,120}$/.test(id)) throw new Error(`Not a change ID: ${id.slice(0, 40)}`);
   return id;
 };
-const projectOf = (projectKey, key) => up(projectKey) || (key ? key.split('-')[0] : DEFAULT_PROJECT);
+// A model can pass a repository or other name as projectKey; only a real Jira project key counts,
+// else the work item's prefix, the run's project, or the demo project.
+const projectOf = (projectKey, key, ctx) => {
+  // An agent run is scoped to its project: model-supplied keys can't reach another project.
+  if (ctx?.input?.projectKey) return up(ctx.input.projectKey);
+  const p = up(projectKey);
+  if (/^[A-Z][A-Z0-9]{1,9}$/.test(p)) return p;
+  return key ? key.split('-')[0] : DEFAULT_PROJECT;
+};
+
+/**
+ * Writes are bound to the run (shared ADR 0008): the requirement and change the run is about, a risk
+ * class that has an open gap for that change, and a test linked to that gap's risk control. Arguments
+ * steered by text in PR titles or commits can't aim a write elsewhere. Without a run (no ctx.input),
+ * the same checks run against the trace of the given requirement.
+ */
+async function bindWrite(deps, ctx, { requirementKey, changeId }) {
+  const req = issueKey(requirementKey);
+  const id = changeIdOf(changeId);
+  if (ctx?.input?.requirementKey && req !== up(ctx.input.requirementKey)) throw new Error(`This run is about ${ctx.input.requirementKey}, not ${req}.`);
+  if (ctx?.input?.changeId && id !== ctx.input.changeId) throw new Error(`This run is about ${ctx.input.changeId}, not ${id}.`);
+  const t = await deps.trace(req);
+  const gaps = t.gaps.filter((g) => g.changeId === id);
+  if (!gaps.length) throw new Error(`${id} has no open gap on ${req}.`);
+  const rcs = t.riskControls.filter((rc) => gaps.some((g) => g.riskControl === rc.key));
+  return { req, id, gaps, rcs };
+}
 // Writes remember their result under ctx.idempotencyKey, so a retried step returns it instead of writing again.
 async function once(deps, ctx, write) {
   const seen = await deps.memo.get(ctx.idempotencyKey);
@@ -111,7 +137,7 @@ export function makeTools(deps) {
       projectKey: str('Jira project key; defaults to PROV'),
     }),
     async run(args, ctx) {
-      const { history } = await deps.loadProject(projectOf(args.projectKey));
+      const { history } = await deps.loadProject(projectOf(args.projectKey, null, ctx));
       const want = (v) => String(v ?? '').trim().toLowerCase();
       const [lbl, comp, rel] = [want(args.label), want(args.component), want(args.release)];
       const changes = deps
@@ -140,7 +166,7 @@ export function makeTools(deps) {
     schema: obj({ changeId: str('Change ID, e.g. PR-112'), projectKey: str('Jira project key; defaults to PROV') }, ['changeId']),
     async run({ changeId, projectKey }, ctx) {
       const id = changeIdOf(changeId);
-      const { history } = await deps.loadProject(projectOf(projectKey));
+      const { history } = await deps.loadProject(projectOf(projectKey, null, ctx));
       const c = history.changes.find((x) => x.id === id);
       if (!c) throw new Error(`No change ${changeId} in the project history.`);
       const { label, source } = labelChange(c, history.agentSessions);
@@ -189,11 +215,11 @@ export function makeTools(deps) {
     effect: 'irreversible',
     schema: obj({ requirementKey: str('Requirement work item key'), changeId: str('Change ID, e.g. PR-112'), riskClass: str('Risk class letter, A to D') }, ['requirementKey', 'changeId', 'riskClass']),
     async run({ requirementKey, changeId, riskClass }, ctx) {
-      const key = issueKey(requirementKey);
-      const id = changeIdOf(changeId);
+      const { req: key, id, gaps, rcs } = await bindWrite(deps, ctx, { requirementKey, changeId });
       const cls = up(riskClass);
-      if (!/^[A-D]$/.test(cls)) throw new Error('Risk class must be A, B, C or D.');
-      const { config } = await deps.loadProject(projectOf(null, key));
+      const reviewGap = gaps.some((g) => ['independent', 'qualified'].includes(g.code) && rcs.find((rc) => rc.key === g.riskControl)?.riskClass === cls);
+      if (!reviewGap) throw new Error(`${id} has no open approval gap on a Class ${cls} risk control of ${key}.`);
+      const { config } = await deps.loadProject(projectOf(null, key, ctx));
       const reviewers = config.reviewerGroups?.[cls] ?? [];
       if (!reviewers.length) throw new Error(`No reviewers configured for Class ${cls}.`);
       const done = await once(deps, ctx, async () => ({
@@ -214,14 +240,23 @@ export function makeTools(deps) {
     description:
       'Create a Jira Task, linked to the test, to run the test after a change merged, for an open gap with code "test" (no passing test since the change merged). If the project has no Task type, comments on the test instead.',
     effect: 'write',
-    schema: obj({ testKey: str('Test work item key'), changeId: str('Change ID the run must follow') }, ['testKey', 'changeId']),
-    async run({ testKey, changeId }, ctx) {
+    schema: obj(
+      { testKey: str('Test work item key'), changeId: str('Change ID the run must follow'), requirementKey: str('Requirement work item key; taken from the run when there is one') },
+      ['testKey', 'changeId'],
+    ),
+    async run({ testKey, changeId, requirementKey }, ctx) {
       const key = issueKey(testKey);
-      const id = changeIdOf(changeId);
+      const requirement = ctx?.input?.requirementKey ?? requirementKey;
+      if (!requirement) throw new Error('Give the requirement the change belongs to.');
+      const { id, gaps, rcs } = await bindWrite(deps, ctx, { requirementKey: requirement, changeId });
+      const testGapRcs = rcs.filter((rc) => gaps.some((g) => g.code === 'test' && g.riskControl === rc.key));
+      if (!testGapRcs.some((rc) => (rc.testKeys ?? rc.tests?.map((x) => x.key) ?? []).includes(key))) {
+        throw new Error(`${key} is not a test linked to a risk control where ${id} has an open test gap.`);
+      }
       const summary = `Run ${key} after ${id} merged`;
       const text = `Provenance: ${id} changed code under the risk control that ${key} verifies, and ${key} has not passed since. Run it and record the result on ${key}.`;
       const done = await once(deps, ctx, async () => {
-        const projectKey = projectOf(null, key);
+        const projectKey = projectOf(null, key, ctx);
         if (!(await deps.hasTaskType(projectKey))) return { taskKey: null, commentId: (await deps.addComment(key, [[`${summary}.`], [text]])).id, fallback: 'comment on the test' };
         return { taskKey: await deps.createTask({ projectKey, summary, text }) };
       });

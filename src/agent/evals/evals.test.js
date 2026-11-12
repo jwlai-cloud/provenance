@@ -34,14 +34,32 @@ test('the rule returns exactly the expected gaps in each scenario (nothing extra
   }
 });
 
-test('write tools are called with exactly the expected arguments, approved or not', async () => {
+test('app checks pass on every recording: exact proposals, nothing claimed closed', async () => {
+  const { withWriteLog, appChecks } = await import('./checks.js');
   for (const sc of scenarios) {
-    const seen = [];
-    const fx = Object.fromEntries(Object.entries(sc.fixtures).map(([n, f]) => [n, (args, ctx) => (n.startsWith('request_') || n.startsWith('create_') ? seen.push([n, args]) : 0, f(args, ctx))]));
-    await runEvals(config, [{ ...sc, fixtures: fx }]);
-    const approved = sc.writes.filter(([n]) => sc.decisions?.[n] !== 'reject');
-    assert.deepEqual(seen, approved, sc.name);
+    const { scenario, writes } = withWriteLog(sc);
+    const { results } = await runEvals(config, [scenario]);
+    assert.deepEqual(appChecks(sc, results[0].run, writes), [], sc.name);
   }
+});
+
+test('app checks catch wrong or retried proposals, a closed claim and a wrong verdict, but not negated wording', async () => {
+  const { appChecks } = await import('./checks.js');
+  const sc = scenarios[1]; // review request rejected, test task approved
+  const say = (summary, ...claims) => ({ summary, claims: claims.map((text) => ({ text })) });
+  const decided = (...w) => w.map(([tool, args]) => ({ tool, args }));
+  const good = { approvals: decided(...sc.writes), answer: say('PR-112 is not sufficiently verified. The review request was rejected; the test gap stays open until PROV-3 passes.') };
+  assert.deepEqual(appChecks(sc, good, [sc.writes[1]]), []);
+  const retried = { ...good, approvals: decided(...sc.writes, sc.writes[0]) };
+  assert.match(appChecks(sc, retried, [sc.writes[1]])[0], /proposed/);
+  const closed = { ...good, answer: say('PR-112 is not sufficiently verified.', 'The test task closes the test gap.') };
+  assert.match(appChecks(sc, closed, [sc.writes[1]]).join(), /claims a gap is closed/);
+  const withRequirement = [sc.writes[1][0], { ...sc.writes[1][1], requirementKey: 'PROV-1' }];
+  assert.deepEqual(appChecks(sc, { ...good, approvals: decided(sc.writes[0], withRequirement) }, [withRequirement]), []);
+  const otherRequirement = [sc.writes[1][0], { ...sc.writes[1][1], requirementKey: 'PROV-4' }];
+  assert.match(appChecks(sc, { ...good, approvals: decided(sc.writes[0], otherRequirement) }, [otherRequirement])[0], /proposed/);
+  const wrongVerdict = { ...good, answer: say('PR-112 is sufficiently verified.') };
+  assert.match(appChecks(sc, wrongVerdict, [sc.writes[1]]).join(), /not sufficiently verified/);
 });
 
 test('scenarios give the same result when run twice in one process', async () => {
@@ -49,4 +67,14 @@ test('scenarios give the same result when run twice in one process', async () =>
   const second = await runEvals(config, scenarios);
   assert.equal(first.rate, 1);
   assert.equal(second.rate, 1);
+});
+
+test('a change starts one Evidence run per requirement where it has gaps', async () => {
+  const { runsToStart } = await import('../evidence.js');
+  const traces = [
+    { issue: { key: 'PROV-1' }, gaps: [{ id: 'GAP-B', changeId: 'PR-7' }, { id: 'GAP-A', changeId: 'PR-7' }, { id: 'GAP-X', changeId: 'PR-1' }] },
+    { issue: { key: 'PROV-4' }, gaps: [{ id: 'GAP-X', changeId: 'PR-1' }] },
+  ];
+  assert.deepEqual(runsToStart(traces, 'PR-7'), [{ requirementKey: 'PROV-1', gapKey: 'GAP-A,GAP-B' }]);
+  assert.deepEqual(runsToStart(traces, 'PR-9'), []);
 });

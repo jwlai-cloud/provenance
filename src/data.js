@@ -154,5 +154,5 @@ export async function syncGaps(projectKey) {
   }
   // Keep only open gaps, so a gap that closes and opens again is reported again.
   await saveConfig(projectKey, { ...summary.config, commented: now });
-  return { open: summary.traces.reduce((n, t) => n + t.gaps.length, 0) };
+  return { open: summary.traces.reduce((n, t) => n + t.gaps.length, 0), traces: summary.traces };
 }

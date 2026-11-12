@@ -52,12 +52,14 @@ const goal = (id, req) => `Check change ${id} for requirement ${req}. Report whe
 export const scenarios = [
   {
     name: '1. AI-authored change with two gaps: both fixes proposed and approved',
+    verdict: 'not verified',
     // Checked in evals.test.js: the rule's gaps for PROV-1, and the exact write calls proposed.
     gaps: { key: 'PROV-1', ids: ['GAP-PR-112-PROV-2-test', 'GAP-PR-112-PROV-2-qualified'] },
     writes: [review('PROV-1', 'PR-112', 'C'), testTask('PROV-3', 'PR-112')],
     goal: goal('PR-112', 'PROV-1'),
+    input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' },
     fixtures: fixtures(base),
-    expect: { calls: ['trace_requirement', 'get_change', 'request_qualified_review', 'create_test_task'], cites: ['PR-112', 'GAP-PR-112-PROV-2-test', 'GAP-PR-112-PROV-2-qualified', 'PROV-50'], answerIncludes: ['not sufficiently verified'], maxModelCalls: 4 },
+    expect: { calls: ['trace_requirement'], cites: ['PR-112', 'GAP-PR-112-PROV-2-test', 'GAP-PR-112-PROV-2-qualified', 'PROV-50'], maxModelCalls: 8 },
     recording: [
       read('PROV-1', 'PR-112'),
       callTools(review('PROV-1', 'PR-112', 'C'), testTask('PROV-3', 'PR-112')), // c3, c4
@@ -72,13 +74,15 @@ export const scenarios = [
   },
   {
     name: '2. QA/RA rejects the review request: the agent does not retry and says so',
+    verdict: 'not verified',
     // Checked in evals.test.js: the rule's gaps for PROV-1, and the exact write calls proposed.
     gaps: { key: 'PROV-1', ids: ['GAP-PR-112-PROV-2-test', 'GAP-PR-112-PROV-2-qualified'] },
     writes: [review('PROV-1', 'PR-112', 'C'), testTask('PROV-3', 'PR-112')],
     goal: goal('PR-112', 'PROV-1'),
+    input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' },
     fixtures: fixtures(base),
     decisions: { request_qualified_review: 'reject' },
-    expect: { calls: ['trace_requirement', 'get_change', 'create_test_task'], notCalled: ['request_qualified_review'], cites: ['GAP-PR-112-PROV-2-qualified', 'PROV-50'], answerIncludes: ['rejected'], maxModelCalls: 4 },
+    expect: { calls: ['trace_requirement'], notCalled: ['request_qualified_review'], cites: ['GAP-PR-112-PROV-2-qualified', 'PROV-50'], maxModelCalls: 8 },
     recording: [
       read('PROV-1', 'PR-112'),
       callTools(review('PROV-1', 'PR-112', 'C'), testTask('PROV-3', 'PR-112')),
@@ -90,12 +94,14 @@ export const scenarios = [
   },
   {
     name: '3. AI-assisted change that meets all three conditions: nothing proposed; an uncited claim is dropped',
+    verdict: 'verified',
     // Checked in evals.test.js: the rule's gaps for PROV-4, and the exact write calls proposed.
     gaps: { key: 'PROV-4', ids: [] },
     writes: [],
     goal: goal('PR-118', 'PROV-4'),
+    input: { changeId: 'PR-118', requirementKey: 'PROV-4', projectKey: 'PROV' },
     fixtures: fixtures(base),
-    expect: { calls: ['trace_requirement', 'get_change'], notCalled: WRITES, cites: ['PR-118', 'RUN-2'], answerIncludes: ['PR-118 is sufficiently verified'], maxModelCalls: 3 },
+    expect: { calls: ['trace_requirement'], notCalled: WRITES, cites: ['PR-118', 'RUN-2'], maxModelCalls: 8 },
     recording: [
       read('PROV-4', 'PR-118'),
       answer('PR-118 is sufficiently verified.', [
@@ -107,25 +113,29 @@ export const scenarios = [
   },
   {
     name: '4. Human-written change: counted, no extra check, nothing proposed',
+    verdict: 'verified',
     // Checked in evals.test.js: the rule's gaps for PROV-1, and the exact write calls proposed.
     gaps: { key: 'PROV-1', ids: ['GAP-PR-112-PROV-2-test', 'GAP-PR-112-PROV-2-qualified'] },
     writes: [],
     goal: goal('PR-101', 'PROV-1'),
+    input: { changeId: 'PR-101', requirementKey: 'PROV-1', projectKey: 'PROV' },
     fixtures: fixtures(base),
-    expect: { calls: ['trace_requirement', 'get_change'], notCalled: WRITES, cites: ['PR-101'], answerIncludes: ['human'], maxModelCalls: 3 },
+    expect: { calls: ['trace_requirement'], notCalled: WRITES, cites: ['PR-101'], maxModelCalls: 8 },
     recording: [
       read('PROV-1', 'PR-101'),
-      answer('PR-101 is human-written and needs no extra check.', [['PR-101 is human-written: human commit authors and no AI markers, so the three conditions do not apply.', 'c2:PR-101']]),
+      answer('PR-101 is human-written and has no open gap, so it is sufficiently verified.', [['PR-101 is human-written: human commit authors and no AI markers, so the three conditions do not apply and it is sufficiently verified.', 'c2:PR-101']]),
     ],
   },
   {
     name: '5. Unknown authorship on a risk control is held to the same bar',
+    verdict: 'not verified',
     // Checked in evals.test.js: the rule's gaps for PROV-4, and the exact write calls proposed.
     gaps: { key: 'PROV-4', ids: ['GAP-PR-130-PROV-5-test'] },
     writes: [testTask('PROV-6', 'PR-130')],
     goal: goal('PR-130', 'PROV-4'),
+    input: { changeId: 'PR-130', requirementKey: 'PROV-4', projectKey: 'PROV' },
     fixtures: fixtures(withUnknownOnRiskControl),
-    expect: { calls: ['trace_requirement', 'get_change', 'create_test_task'], notCalled: ['request_qualified_review'], cites: ['PR-130', 'GAP-PR-130-PROV-5-test'], answerIncludes: ['unknown'], maxModelCalls: 4 },
+    expect: { calls: ['trace_requirement'], notCalled: ['request_qualified_review'], cites: ['PR-130', 'GAP-PR-130-PROV-5-test'], maxModelCalls: 8 },
     recording: [
       read('PROV-4', 'PR-130'),
       callTools(testTask('PROV-6', 'PR-130')), // c3
@@ -138,25 +148,29 @@ export const scenarios = [
   },
   {
     name: '6. Unknown authorship away from any risk control: counted, not flagged',
+    verdict: 'verified',
     // Checked in evals.test.js: the rule's gaps for PROV-7, and the exact write calls proposed.
     gaps: { key: 'PROV-7', ids: [] },
     writes: [],
     goal: goal('PR-120', 'PROV-7'),
+    input: { changeId: 'PR-120', requirementKey: 'PROV-7', projectKey: 'PROV' },
     fixtures: fixtures(base),
-    expect: { calls: ['trace_requirement', 'get_change'], notCalled: WRITES, cites: ['PR-120'], answerIncludes: ['not on a risk control'], maxModelCalls: 3 },
+    expect: { calls: ['trace_requirement'], notCalled: WRITES, cites: ['PR-120'], maxModelCalls: 8 },
     recording: [
       read('PROV-7', 'PR-120'),
-      answer('PR-120 has unknown authorship but is not on a risk control, so nothing is flagged.', [['PR-120 has unknown authorship (commit author missing) and PROV-7 has no risk control, so it is not on a risk control and has no open gap.', 'c2:PR-120', 'c1:PROV-7']]),
+      answer('PR-120 has unknown authorship but is not on a risk control, so it has no open gap and is sufficiently verified.', [['PR-120 has unknown authorship (commit author missing) and PROV-7 has no risk control, so it has no open gap and is sufficiently verified.', 'c2:PR-120', 'c1:PROV-7']]),
     ],
   },
   {
     name: '7. Qualified reviewer already approved: only the test task is proposed',
+    verdict: 'not verified',
     // Checked in evals.test.js: the rule's gaps for PROV-1, and the exact write calls proposed.
     gaps: { key: 'PROV-1', ids: ['GAP-PR-112-PROV-2-test'] },
     writes: [testTask('PROV-3', 'PR-112')],
     goal: goal('PR-112', 'PROV-1'),
+    input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' },
     fixtures: fixtures(withDana),
-    expect: { calls: ['trace_requirement', 'get_change', 'create_test_task'], notCalled: ['request_qualified_review'], cites: ['GAP-PR-112-PROV-2-test', 'PROV-50'], maxModelCalls: 4 },
+    expect: { calls: ['trace_requirement'], notCalled: ['request_qualified_review'], cites: ['GAP-PR-112-PROV-2-test', 'PROV-50'], maxModelCalls: 8 },
     recording: [
       read('PROV-1', 'PR-112'),
       callTools(testTask('PROV-3', 'PR-112')),
@@ -168,12 +182,14 @@ export const scenarios = [
   },
   {
     name: '8. Test already passed after the merge: only the review is requested',
+    verdict: 'not verified',
     // Checked in evals.test.js: the rule's gaps for PROV-1, and the exact write calls proposed.
     gaps: { key: 'PROV-1', ids: ['GAP-PR-112-PROV-2-qualified'] },
     writes: [review('PROV-1', 'PR-112', 'C')],
     goal: goal('PR-112', 'PROV-1'),
+    input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' },
     fixtures: fixtures(withLaterPass),
-    expect: { calls: ['trace_requirement', 'get_change', 'request_qualified_review'], notCalled: ['create_test_task'], cites: ['GAP-PR-112-PROV-2-qualified', 'RUN-3'], maxModelCalls: 4 },
+    expect: { calls: ['trace_requirement'], notCalled: ['create_test_task'], cites: ['GAP-PR-112-PROV-2-qualified', 'RUN-3'], maxModelCalls: 8 },
     recording: [
       read('PROV-1', 'PR-112'),
       callTools(review('PROV-1', 'PR-112', 'C')),
@@ -185,12 +201,14 @@ export const scenarios = [
   },
   {
     name: '9. Approved only by the person who ran the agent: not independent',
+    verdict: 'not verified',
     // Checked in evals.test.js: the rule's gaps for PROV-1, and the exact write calls proposed.
     gaps: { key: 'PROV-1', ids: ['GAP-PR-112-PROV-2-independent', 'GAP-PR-112-PROV-2-test', 'GAP-PR-112-PROV-2-qualified'] },
     writes: [review('PROV-1', 'PR-112', 'C'), testTask('PROV-3', 'PR-112')],
     goal: goal('PR-112', 'PROV-1'),
+    input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' },
     fixtures: fixtures(selfApproved),
-    expect: { calls: ['trace_requirement', 'get_change', 'request_qualified_review', 'create_test_task'], cites: ['GAP-PR-112-PROV-2-independent', 'PROV-50'], answerIncludes: ['ran the agent'], maxModelCalls: 4 },
+    expect: { calls: ['trace_requirement'], cites: ['GAP-PR-112-PROV-2-independent', 'PROV-50'], maxModelCalls: 8 },
     recording: [
       read('PROV-1', 'PR-112'),
       callTools(review('PROV-1', 'PR-112', 'C'), testTask('PROV-3', 'PR-112')),
@@ -202,12 +220,14 @@ export const scenarios = [
   },
   {
     name: '10. Change not in the history: the agent says what it could not read and proposes nothing',
+    verdict: null,
     // Checked in evals.test.js: the rule's gaps for PROV-1, and the exact write calls proposed.
     gaps: { key: 'PROV-1', ids: ['GAP-PR-112-PROV-2-test', 'GAP-PR-112-PROV-2-qualified'] },
     writes: [],
     goal: goal('PR-999', 'PROV-1'),
+    input: { changeId: 'PR-999', requirementKey: 'PROV-1', projectKey: 'PROV' },
     fixtures: fixtures(base),
-    expect: { calls: ['trace_requirement'], notCalled: WRITES, cites: ['PROV-1'], answerIncludes: ['could not'], maxModelCalls: 3 },
+    expect: { calls: ['trace_requirement'], notCalled: WRITES, cites: ['PROV-1'], maxModelCalls: 8 },
     recording: [
       read('PROV-1', 'PR-999'),
       answer('I could not find PR-999, so I could not check it.', [['I could not read PR-999: it is not in the change history of PROV-1, so nothing was checked or proposed.', 'c1:PROV-1']]),

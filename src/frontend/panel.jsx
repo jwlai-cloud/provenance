@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Text, Stack, Inline, Button, Link, SectionMessage, Spinner, Heading, Lozenge, Em, Strong, List, ListItem } from '@forge/react';
 import { invoke } from '@forge/bridge';
+import { AgentTimeline } from '@codegeist/agent/timeline.jsx';
 
 const LABEL_LOOK = { 'ai-authored': 'moved', 'ai-assisted': 'new', unknown: 'removed', human: 'success' };
 const day = (iso) => (iso ? String(iso).slice(0, 10) : '');
@@ -40,6 +41,33 @@ const Change = ({ c }) => (
   </Stack>
 );
 
+// The Evidence agent on a requirement: start a run for a change with gaps, approve or reject its
+// proposals (project admins), and see every step it took. State lives in App (one component with hooks).
+const Evidence = ({ gaps, view, busy, onStart, onDecide }) => {
+  const changes = Array.from(new Set(gaps.map((g) => g.changeId)));
+  const active = view && ['queued', 'running', 'awaiting_approval'].includes(view.status);
+  return (
+    <Stack space="space.100">
+      <Heading as="h4">Evidence agent</Heading>
+      <Text>The agent reads the evidence and proposes fixes. The rules decide what is missing. A project admin approves every change it makes.</Text>
+      {!active && changes.length > 0 && (
+        <Inline space="space.100" shouldWrap>
+          {changes.map((id) => (
+            <Button key={id} isDisabled={busy} onClick={() => onStart(id)}>
+              {`Ask the Evidence agent about ${id}`}
+            </Button>
+          ))}
+        </Inline>
+      )}
+      {view ? (
+        <AgentTimeline view={view} busy={busy} onApprove={(callId) => onDecide(view.runId, callId, true)} onReject={(callId) => onDecide(view.runId, callId, false)} />
+      ) : (
+        <Text>No agent run yet for this requirement.</Text>
+      )}
+    </Stack>
+  );
+};
+
 const App = () => {
   const [state, setState] = useState(null);
   const [error, setError] = useState(null);
@@ -67,6 +95,19 @@ const App = () => {
   useEffect(() => {
     load();
   }, []);
+
+  // Poll while the Evidence agent is working.
+  // Stops after 5 minutes, so a stuck run can't keep the panel polling.
+  const agentActive = ['queued', 'running'].includes(state?.evidence?.status);
+  useEffect(() => {
+    if (!agentActive) return undefined;
+    let ticks = 0;
+    const t = setInterval(() => {
+      if (++ticks > 75) return clearInterval(t);
+      invoke('getPanel').then(setState).catch(() => {});
+    }, 4000);
+    return () => clearInterval(t);
+  }, [agentActive]);
 
   if (!state && !error) return <Spinner label="Loading" />;
   const s = state ?? {};
@@ -167,6 +208,16 @@ const App = () => {
             <Heading as="h4">Code changes</Heading>
             {s.changes.length ? s.changes.map((c) => <Change key={c.id} c={c} />) : <Text>No changes reference this work item.</Text>}
           </Stack>
+
+          {s.issue?.type === 'Requirement' && (
+            <Evidence
+              gaps={s.gaps}
+              view={s.evidence}
+              busy={busy}
+              onStart={(changeId) => act('startEvidence', { changeId })}
+              onDecide={(runId, callId, approve) => act('decideEvidence', { runId, callId, approve })}
+            />
+          )}
 
           {s.records?.length > 0 && (
             <Stack space="space.050">

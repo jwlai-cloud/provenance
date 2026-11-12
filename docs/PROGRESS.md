@@ -72,3 +72,15 @@
 - Verified by signed curl posts to the live trigger: push + merged PR are queued and stored; PROV-4 gets a gap comment for demo-ws/pump-firmware-PR-7 (ai-assisted, Claude trailer); a wrong event key and a replay are ignored; unsigned posts get 401.
 - Found: Forge drops a trailing newline from the web trigger body. The signature check now also accepts the body plus "\n" (still needs the secret). Checked live: a post signed with a trailing newline is queued; unsigned still 401.
 - Not checked: Audit Prep in Rovo Chat (#3), "changed since sign-off" after a page edit, a real Bitbucket delivery.
+
+## 2026-11-12 — session 4 (Evidence agent in the app, #21/#22)
+- Wired the Evidence agent into the app: queue consumer `agent-steps`; a webhook PR with new gaps starts a run (asApp, no startedBy, once per gap set); the requirement panel can start one by hand (startedBy = the clicking user); proposals are approved or rejected in the panel by project or Jira admins; the shared timeline shows every step.
+- Verified on one-atlas-vzzq with a real model run (Sonnet 5 via Forge LLM, 17k tokens, about $0.08), on PROV-4 for the signed test PR demo-ws/pump-firmware-PR-7:
+  - it read the trace and proposed exactly the two fixes the gaps call for (test task for PROV-6, Class B review request);
+  - approve created PROV-8, linked to PROV-6, read back; reject was recorded and not retried;
+  - the answer kept 5 cited claims and dropped 2 whose citations were not valid.
+- Fixed from that run: Jira admins can approve (the default scheme does not make them project admins); a repository name passed as projectKey falls back to the run's project; the prompt now says a proposal never closes a gap (the model had claimed it did).
+- Found: the requirement panel takes 20 to 40 s to load on the dev site (it only starts loading once scrolled into view), which first looked like a blank panel.
+- After the security review of PR 30: writes are bound to the run's requirement, change, a risk class with an open approval gap and a test linked to a risk control with an open test gap; one active run per requirement; a 10-minute cooldown per person-started run; atomic webhook dedupe with retry on failure; the run's project wins over model-supplied keys; panel polling stops after 5 minutes.
+- Not done: the approver shows as an account ID in the shared timeline; no live eval yet.
+- Live eval, 2026-11-12, one paid run (10 scenarios, Sonnet 5 via Forge LLM, about $0.40 in all): **4/10 passed as measured.** Five failures were the check, not the agent: the model also passed the optional `requirementKey` to `create_test_task`, equal to the run's requirement, and the check compared arguments exactly. The check now accepts an extra argument only when it repeats the run's scope. Re-scored from the logged failures with that fix: 9/10. The real miss is scenario 8: the answer did not cite RUN-3 (the passing test run). Not re-run today (one paid run per app per day).

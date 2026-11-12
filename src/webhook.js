@@ -6,6 +6,7 @@ import { Queue } from '@forge/events';
 import { randomBytes } from 'node:crypto';
 import { asUser, route, jira } from './atlassian.js';
 import { loadProject, saveHistory, syncGaps } from './data.js';
+import { startForChange } from './agent/run.js';
 import {
   verifyDelivery, header, sha, isRepoName, claimedRepo, pushedCommits, isPullRequestEvent, slimPullRequestPayload, consistent,
   pullRequestChange, slimCommit, mergeWebhookChange, projectsOf, fitHistory,
@@ -94,7 +95,9 @@ export async function storePullRequest({ eventKey, payload, receivedAt }) {
     // Kept in Forge storage, not in project config: config is edited by people at the same time.
     await kvs.set(`bbl:${projectKey}`, { eventKey, change: change.id, at: receivedAt, evicted });
     // ponytail: a full re-check per event. Throttle to once a minute per project if events burst.
-    await syncGaps(projectKey);
+    const { traces } = await syncGaps(projectKey);
+    // Gaps on this change: the Evidence agent investigates and proposes fixes for QA/RA to approve.
+    await startForChange(merged, traces, projectKey).catch((e) => console.warn(`bitbucket ${change.id}: Evidence agent not started: ${e.message}`));
   }
 }
 

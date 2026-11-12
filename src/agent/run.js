@@ -1,0 +1,92 @@
+// The Evidence agent on Forge: one durable run per change and requirement (shared ADR 0008).
+// AI investigates and proposes; the three-condition rule decides; a project admin (QA/RA) approves
+// every write; every step is in the run's trace.
+import { chat } from '@forge/llm';
+import { kvs } from '@forge/kvs';
+import { Queue } from '@forge/events';
+import api from '@forge/api';
+import { createAgent, timelineRows } from '@codegeist/agent';
+import { asUser, route, jira } from '../atlassian.js';
+import { deps } from './deps.js';
+import { evidenceAgentConfig, goalFor, runsToStart } from './evidence.js';
+
+// QA/RA approval = may administer the run's Jira project (or Jira). Called from resolvers, as that user.
+async function canApprove({ run }) {
+  try {
+    // Project admins, and Jira admins (the default permission scheme does not make them project admins).
+    const res = await jira(asUser(), route`/rest/api/3/mypermissions?projectKey=${run.input.projectKey}&permissions=ADMINISTER_PROJECTS,ADMINISTER`);
+    const ok = !!(res?.permissions?.ADMINISTER_PROJECTS?.havePermission || res?.permissions?.ADMINISTER?.havePermission);
+    if (!ok) console.warn(`evidence approve refused: not a project or Jira admin for ${run.input.projectKey}`);
+    return ok;
+  } catch (e) {
+    console.warn(`evidence approve refused: permission check failed: ${e.message}`);
+    return false;
+  }
+}
+
+export const agent = createAgent({
+  ...evidenceAgentConfig(deps),
+  chat,
+  kvs,
+  api,
+  queue: new Queue({ key: 'agent-steps' }),
+  canApprove,
+  dailyCap: 50, // same per-install cap as the app's other model calls
+});
+
+const lastKey = (requirementKey) => `ev:last:${requirementKey}`;
+const doneKey = (requirementKey, changeId, gapKey) => `ev:gaps:${requirementKey}:${changeId}:${gapKey}`.slice(0, 450);
+
+// Start a run for one change and requirement. startedBy is a resolver's context.accountId, or null
+// for runs the webhook starts (those use asApp only, and canApprove decides who approves).
+// One active run per requirement: a run still working or waiting for approval is returned, not replaced
+// (replacing it would hide its pending proposals). A person's start also takes a 10-minute cooldown per
+// requirement and change, so repeated clicks can't spend the daily model budget.
+const ACTIVE = ['queued', 'running', 'awaiting_approval'];
+const isTaken = (e) => e?.code === 'KEY_ALREADY_EXISTS' || e?.responseDetails?.status === 409 || /exist/i.test(String(e?.message));
+
+export async function startEvidence({ changeId, requirementKey, projectKey, startedBy = null }) {
+  const last = await kvs.get(lastKey(requirementKey));
+  if (last && ACTIVE.includes((await agent.get(last.runId))?.status)) return { runId: last.runId, existing: true };
+  if (startedBy) {
+    try {
+      await kvs.set(`ev:cool:${requirementKey}:${changeId}`.slice(0, 450), 1, { keyPolicy: 'FAIL_IF_EXISTS', ttl: { value: 10, unit: 'MINUTES' } });
+    } catch (e) {
+      if (isTaken(e)) throw new Error(`The Evidence agent ran on ${changeId} in the last 10 minutes. Try again later.`);
+      throw e;
+    }
+  }
+  // ponytail: a crash between start and this write leaves a run the panel doesn't show. It still ends
+  // within its budget, and its writes still wait for approval.
+  const { runId } = await agent.start({ goal: goalFor(changeId, requirementKey), input: { changeId, requirementKey, projectKey }, startedBy });
+  await kvs.set(lastKey(requirementKey), { runId, changeId, startedBy, at: new Date().toISOString() });
+  return { runId };
+}
+
+// After a webhook change is stored: start runs where it has new gaps. The same gap set never starts twice.
+export async function startForChange(change, traces, projectKey) {
+  // ponytail: at most 3 runs per event; a change naming more requirements gets the rest by hand.
+  for (const { requirementKey, gapKey } of runsToStart(traces, change.id).slice(0, 3)) {
+    const key = doneKey(requirementKey, change.id, gapKey);
+    try {
+      // Claimed atomically: concurrent deliveries can't both start a run for the same gaps.
+      await kvs.set(key, 1, { keyPolicy: 'FAIL_IF_EXISTS', ttl: { value: 30, unit: 'DAYS' } });
+    } catch (e) {
+      if (isTaken(e)) continue;
+      throw e;
+    }
+    try {
+      await startEvidence({ changeId: change.id, requirementKey, projectKey });
+    } catch (e) {
+      await kvs.delete(key).catch(() => {}); // let a later event try again
+      console.warn(`evidence not started for ${change.id} on ${requirementKey}: ${e.message}`);
+    }
+  }
+}
+
+export async function evidenceView(requirementKey) {
+  const last = await kvs.get(lastKey(requirementKey));
+  if (!last) return null;
+  const run = await agent.get(last.runId);
+  return { runId: last.runId, changeId: last.changeId, ...timelineRows(run, await agent.trace(last.runId)), answer: run?.answer ?? null };
+}
