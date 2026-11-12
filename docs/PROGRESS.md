@@ -36,4 +36,6 @@
 
 ## 2026-11-12 — session 2 (own repo)
 - App moved to its own repo (shared ADR 0007). `forge deploy` from the standalone clone with `vendor/llm` works (version 2.1.0). 14 tests pass.
+- The root-workspaces request is no longer needed: the app builds alone with `vendor/llm`.
 - README with judge steps (#4). Not yet walked on a site: blocked on the dev-site sign-in (#1).
+- Found in review, for #1: if the demo workflow already exists without the validator (an earlier run had no validator key), the loader reports 'existing workflow' and the page shows no warning. Fix while testing the loader.
