@@ -35,6 +35,17 @@ You need a Jira and Confluence Cloud site where you are a site admin, with Rovo 
 
 Your own work items: create a Requirement, link a Risk Control to it (label it `risk-class-C`), and link a Test to the risk control. The panel and the "Verified" check work on them. Code changes come only from the bundled sample history for now; reading Bitbucket is not built yet.
 
+## Connect Bitbucket (optional)
+
+Provenance reads Bitbucket through a webhook. Only events after you add it are seen.
+
+1. On **Apps → Provenance**, type the repository as `workspace/repository` and click **Connect repository** (Jira admins only). It shows a URL and a secret for that repository.
+2. In Bitbucket, open the repository, then **Repository settings → Webhooks → Add webhook**. Paste the URL and the secret.
+3. Choose these triggers: Repository push, and Pull request Created, Updated, Approved, Approval removed and Merged.
+4. Name a work item key (for example `PROV-2`) in the pull request title, its branch or a commit message.
+
+Events without a matching signature are refused. A repository can only add changes to the project it was connected to.
+
 ## Develop
 
 Forge CLI 15 needs Node 22.23.4 or newer. To deploy your own copy, run `forge login`, then `forge register` to get your own app ID in `manifest.yml`.
