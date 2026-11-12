@@ -132,7 +132,14 @@ test('re-running demo data keeps the fix the user made (issue #19)', async () =>
   assert.equal(history.testRuns.length, 3);
   assert.equal(history.changes.length, fresh.changes.length);
 
-  // A missing sample item comes back; new work items start from the sample.
+  // A missing sample item comes back.
   assert.equal(mergeDemoHistory({ ...fixed, changes: fixed.changes.slice(1) }, fresh).history.changes.length, fresh.changes.length);
-  assert.equal(mergeDemoHistory(fixed, { ...fresh, keyOf: { ...keys, REQ_TUBE: 'P-99' } }).kept, false);
+
+  // A recreated work item gets a new key: the user's run follows it instead of being wiped.
+  const moved = mergeDemoHistory(fixed, { ...withKeys(HISTORY, { ...keys, TEST_TUBE: 'P-30' }), keyOf: { ...keys, TEST_TUBE: 'P-30' } });
+  assert.equal(moved.kept, true);
+  assert.deepEqual(moved.history.testRuns.filter((r) => r.testKey === 'P-30').map((r) => r.id), ['RUN-1', 'RUN-3']);
+
+  // Nothing there yet: the sample as is.
+  assert.equal(mergeDemoHistory({ changes: [], testRuns: [] }, fresh).kept, false);
 });

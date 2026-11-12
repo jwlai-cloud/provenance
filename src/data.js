@@ -132,8 +132,11 @@ export async function syncGaps(projectKey) {
   const now = [];
   for (const t of summary.traces) {
     const fresh = t.gaps.filter((g) => !before.has(`${t.issue.key}:${g.id}`));
-    now.push(...t.gaps.map((g) => `${t.issue.key}:${g.id}`));
+    // Gaps already reported stay reported; new ones count only once their comment is posted,
+    // so a failed comment is tried again next time.
+    now.push(...t.gaps.filter((g) => before.has(`${t.issue.key}:${g.id}`)).map((g) => `${t.issue.key}:${g.id}`));
     if (!fresh.length) continue;
+    let posted = true;
     for (const target of new Set([t.issue.key, ...fresh.map((g) => g.riskControl)])) {
       await addComment(asApp(), target, [
         [`Provenance: a verification gap opened on ${t.issue.key} (${t.issue.summary}).`],
@@ -142,10 +145,14 @@ export async function syncGaps(projectKey) {
           return [`${g.changeId} (${c?.label}, ${c?.source}) on risk control ${g.riskControl}: ${g.text}.`];
         }),
         [`"Verified" is blocked until these are closed. Open the Provenance panel on ${t.issue.key} for details.`],
-      ]).catch((e) => console.warn(`could not comment on ${target}: ${e.message}`));
+      ]).catch((e) => {
+        posted = false;
+        console.warn(`could not comment on ${target}: ${e.message}`);
+      });
     }
+    if (posted) now.push(...fresh.map((g) => `${t.issue.key}:${g.id}`));
   }
   // Keep only open gaps, so a gap that closes and opens again is reported again.
   await saveConfig(projectKey, { ...summary.config, commented: now });
-  return { open: now.length };
+  return { open: summary.traces.reduce((n, t) => n + t.gaps.length, 0) };
 }
