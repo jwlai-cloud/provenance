@@ -18,7 +18,7 @@ const ctx = (callId = 'c1') => {
 
 test('every tool follows the contract', () => {
   const tools = Object.values(makeTools(fakeDeps()));
-  assert.equal(tools.length, 7);
+  assert.equal(tools.length, 8);
   for (const t of tools) {
     assert.match(t.name, /^[a-z][a-z0-9_]{0,63}$/);
     assert.ok(['read', 'write', 'irreversible'].includes(t.effect));

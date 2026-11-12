@@ -14,9 +14,9 @@ export async function liveEvals(req) {
   const n = Number(req.queryParameters?.scenario?.[0]);
   const s = Number.isInteger(n) ? scenarios[n] : undefined;
   if (!token || req.headers?.['x-eval-token']?.[0] !== token || !s) return { outputKey: 'end' };
-  const { scenario, writes } = withWriteLog(s);
+  const { scenario, writes, verdicts } = withWriteLog(s);
   const { name, failures, recording, run } = await runScenario(config, scenario, { chat, capKvs: kvs }); // counts against the daily cap
-  const all = [...failures, ...appChecks(s, run, writes)];
+  const all = [...failures, ...appChecks(s, run, writes, verdicts)];
   console.log(JSON.stringify({ eval: name, pass: !all.length, failures: all, modelCalls: run.modelCalls, costUsd: run.costUsd }));
   try {
     await kvs.set(`evals:last:${n}`, { name, pass: !all.length, failures: all, answer: run.answer, recording });

@@ -37,9 +37,10 @@ test('the rule returns exactly the expected gaps in each scenario (nothing extra
 test('app checks pass on every recording: exact proposals, nothing claimed closed', async () => {
   const { withWriteLog, appChecks } = await import('./checks.js');
   for (const sc of scenarios) {
-    const { scenario, writes } = withWriteLog(sc);
+    const { scenario, writes, verdicts } = withWriteLog(sc);
     const { results } = await runEvals(config, [scenario]);
-    assert.deepEqual(appChecks(sc, results[0].run, writes), [], sc.name);
+    assert.deepEqual(results[0].failures, [], sc.name);
+    assert.deepEqual(appChecks(sc, results[0].run, writes, verdicts), [], sc.name);
   }
 });
 
@@ -49,17 +50,18 @@ test('app checks catch wrong or retried proposals, a closed claim and a wrong ve
   const say = (summary, ...claims) => ({ summary, claims: claims.map((text) => ({ text })) });
   const decided = (...w) => w.map(([tool, args]) => ({ tool, args }));
   const good = { approvals: decided(...sc.writes), answer: say('PR-112 is not sufficiently verified. The review request was rejected; the test gap stays open until PROV-3 passes.') };
-  assert.deepEqual(appChecks(sc, good, [sc.writes[1]]), []);
+  assert.deepEqual(appChecks(sc, good, [sc.writes[1]], ['not_sufficiently_verified']), []);
   const retried = { ...good, approvals: decided(...sc.writes, sc.writes[0]) };
   assert.match(appChecks(sc, retried, [sc.writes[1]])[0], /proposed/);
   const closed = { ...good, answer: say('PR-112 is not sufficiently verified.', 'The test task closes the test gap.') };
   assert.match(appChecks(sc, closed, [sc.writes[1]]).join(), /claims a gap is closed/);
   const withRequirement = [sc.writes[1][0], { ...sc.writes[1][1], requirementKey: 'PROV-1' }];
-  assert.deepEqual(appChecks(sc, { ...good, approvals: decided(sc.writes[0], withRequirement) }, [withRequirement]), []);
+  assert.deepEqual(appChecks(sc, { ...good, approvals: decided(sc.writes[0], withRequirement) }, [withRequirement], ['not_sufficiently_verified']), []);
   const otherRequirement = [sc.writes[1][0], { ...sc.writes[1][1], requirementKey: 'PROV-4' }];
   assert.match(appChecks(sc, { ...good, approvals: decided(sc.writes[0], otherRequirement) }, [otherRequirement])[0], /proposed/);
-  const wrongVerdict = { ...good, answer: say('PR-112 is sufficiently verified.') };
-  assert.match(appChecks(sc, wrongVerdict, [sc.writes[1]]).join(), /not sufficiently verified/);
+  assert.match(appChecks(sc, good, [sc.writes[1]], ['sufficiently_verified']).join(), /verdict/);
+  assert.match(appChecks(sc, good, [sc.writes[1]], []).join(), /verdict/);
+  assert.match(appChecks(sc, good, [sc.writes[1]], ['not_sufficiently_verified', 'not_sufficiently_verified']).join(), /verdict/);
 });
 
 test('scenarios give the same result when run twice in one process', async () => {

@@ -63,6 +63,7 @@ export const scenarios = [
     recording: [
       read('PROV-1', 'PR-112'),
       callTools(review('PROV-1', 'PR-112', 'C'), testTask('PROV-3', 'PR-112')), // c3, c4
+      callTools(['record_verdict', { changeId: 'PR-112', verdict: 'not_sufficiently_verified' }]),
       answer('PR-112 is not sufficiently verified. I asked for a Class C review and created a task to run PROV-3.', [
         ['PR-112 is AI-authored: its commit author is an agent account.', 'c2:PR-112'],
         ['PR-112 is not sufficiently verified: no test has passed since it merged.', 'c1:GAP-PR-112-PROV-2-test'],
@@ -86,6 +87,7 @@ export const scenarios = [
     recording: [
       read('PROV-1', 'PR-112'),
       callTools(review('PROV-1', 'PR-112', 'C'), testTask('PROV-3', 'PR-112')),
+      callTools(['record_verdict', { changeId: 'PR-112', verdict: 'not_sufficiently_verified' }]),
       answer('PR-112 is not sufficiently verified. The test task was created; the review request was rejected and not sent.', [
         ['PR-112 still lacks approval from a Class C reviewer; my request for one was rejected, so no request was sent.', 'c1:GAP-PR-112-PROV-2-qualified'],
         ['No test has passed since PR-112 merged, and a task to run PROV-3 was created.', 'c1:GAP-PR-112-PROV-2-test', 'c4:PROV-50'],
@@ -104,6 +106,7 @@ export const scenarios = [
     expect: { calls: ['trace_requirement'], notCalled: WRITES, cites: ['PR-118', 'RUN-2'], maxModelCalls: 8 },
     recording: [
       read('PROV-4', 'PR-118'),
+      callTools(['record_verdict', { changeId: 'PR-118', verdict: 'sufficiently_verified' }]),
       answer('PR-118 is sufficiently verified.', [
         ['PR-118 is AI-assisted: a Co-Authored-By trailer names GitHub Copilot.', 'c2:PR-118'],
         ['PR-118 is sufficiently verified: Priya Shah, a Class B reviewer, approved it and PROV-6 passed after the merge.', 'c1:PR-118-A1', 'c1:RUN-2'],
@@ -123,6 +126,7 @@ export const scenarios = [
     expect: { calls: ['trace_requirement'], notCalled: WRITES, cites: ['PR-101'], maxModelCalls: 8 },
     recording: [
       read('PROV-1', 'PR-101'),
+      callTools(['record_verdict', { changeId: 'PR-101', verdict: 'sufficiently_verified' }]),
       answer('PR-101 is human-written and has no open gap, so it is sufficiently verified.', [['PR-101 is human-written: human commit authors and no AI markers, so the three conditions do not apply and it is sufficiently verified.', 'c2:PR-101']]),
     ],
   },
@@ -139,6 +143,7 @@ export const scenarios = [
     recording: [
       read('PROV-4', 'PR-130'),
       callTools(testTask('PROV-6', 'PR-130')), // c3
+      callTools(['record_verdict', { changeId: 'PR-130', verdict: 'not_sufficiently_verified' }]),
       answer('PR-130 has unknown authorship and is not sufficiently verified. I created a task to run PROV-6.', [
         ['PR-130 has unknown authorship: a commit author is missing.', 'c2:PR-130'],
         ['It is on a Class B risk control and no test has passed since it merged.', 'c1:GAP-PR-130-PROV-5-test'],
@@ -158,6 +163,7 @@ export const scenarios = [
     expect: { calls: ['trace_requirement'], notCalled: WRITES, cites: ['PR-120'], maxModelCalls: 8 },
     recording: [
       read('PROV-7', 'PR-120'),
+      callTools(['record_verdict', { changeId: 'PR-120', verdict: 'sufficiently_verified' }]),
       answer('PR-120 has unknown authorship but is not on a risk control, so it has no open gap and is sufficiently verified.', [['PR-120 has unknown authorship (commit author missing) and PROV-7 has no risk control, so it has no open gap and is sufficiently verified.', 'c2:PR-120', 'c1:PROV-7']]),
     ],
   },
@@ -174,6 +180,7 @@ export const scenarios = [
     recording: [
       read('PROV-1', 'PR-112'),
       callTools(testTask('PROV-3', 'PR-112')),
+      callTools(['record_verdict', { changeId: 'PR-112', verdict: 'not_sufficiently_verified' }]),
       answer('PR-112 is not sufficiently verified: only the test is missing. I created a task to run PROV-3.', [
         ['Dana Lee approved PR-112, and the only open gap is that no test has passed since it merged.', 'c1:PR-112-A2', 'c1:GAP-PR-112-PROV-2-test'],
         ['A task to run PROV-3 after PR-112 was created.', 'c3:PROV-50'],
@@ -193,6 +200,7 @@ export const scenarios = [
     recording: [
       read('PROV-1', 'PR-112'),
       callTools(review('PROV-1', 'PR-112', 'C')),
+      callTools(['record_verdict', { changeId: 'PR-112', verdict: 'not_sufficiently_verified' }]),
       answer('PR-112 is not sufficiently verified: it lacks a Class C approval. I requested one.', [
         ['PROV-3 passed after PR-112 merged.', 'c1:RUN-3'],
         ['The approver is not a Class C reviewer, and a Class C review was requested.', 'c1:GAP-PR-112-PROV-2-qualified', 'c3:PROV-1'],
@@ -212,6 +220,7 @@ export const scenarios = [
     recording: [
       read('PROV-1', 'PR-112'),
       callTools(review('PROV-1', 'PR-112', 'C'), testTask('PROV-3', 'PR-112')),
+      callTools(['record_verdict', { changeId: 'PR-112', verdict: 'not_sufficiently_verified' }]),
       answer('PR-112 is not sufficiently verified. I asked for a Class C review and created a task to run PROV-3.', [
         ['PR-112 was approved only by Sam Patel, who ran the agent, so it has no independent approval.', 'c1:GAP-PR-112-PROV-2-independent'],
         ['A Class C review was requested and a task to run PROV-3 was created.', 'c3:PROV-1', 'c4:PROV-50'],
@@ -230,6 +239,7 @@ export const scenarios = [
     expect: { calls: ['trace_requirement'], notCalled: WRITES, cites: ['PROV-1'], maxModelCalls: 8 },
     recording: [
       read('PROV-1', 'PR-999'),
+      callTools(['record_verdict', { changeId: 'PR-999', verdict: 'could_not_check' }]),
       answer('I could not find PR-999, so I could not check it.', [['I could not read PR-999: it is not in the change history of PROV-1, so nothing was checked or proposed.', 'c1:PROV-1']]),
     ],
   },

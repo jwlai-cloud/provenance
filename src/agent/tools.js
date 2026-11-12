@@ -270,5 +270,17 @@ export function makeTools(deps) {
     },
   };
 
-  return { trace_requirement, explain_gap, find_changes, get_change, latest_test_runs, request_qualified_review, create_test_task };
+  // The verdict as a fixed value, not wording: evals and the panel read this instead of parsing prose.
+  const record_verdict = {
+    name: 'record_verdict',
+    description:
+      'Record your verdict on the change, once, before the final answer: sufficiently_verified when the change has no open gap, not_sufficiently_verified when it has at least one, could_not_check when the evidence could not be read.',
+    effect: 'read',
+    schema: obj({ changeId: str('Change ID the verdict is about'), verdict: { type: 'string', enum: ['sufficiently_verified', 'not_sufficiently_verified', 'could_not_check'], description: 'The verdict' } }, ['changeId', 'verdict']),
+    async run({ changeId, verdict }, ctx) {
+      return { cite: ctx.cite(`verdict:${String(changeId).slice(0, 120)}`), changeId, verdict };
+    },
+  };
+
+  return { trace_requirement, explain_gap, find_changes, get_change, latest_test_runs, request_qualified_review, create_test_task, record_verdict };
 }
