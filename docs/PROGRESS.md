@@ -51,3 +51,10 @@
 - The Rovo actions now run the read tools (`get_change` and `latest_test_runs` are new actions). 33 tests pass. Deployed.
 - Not done: the runtime is not vendored yet, so no agent loop runs the tools; `request_qualified_review` can't request on the Bitbucket PR itself (ADR 0006); the PR diff is not available, so the safety-relevance judgement (#21) has no input yet.
 - Not checked on the site: the Browser pane for this session is not signed in.
+
+## 2026-11-12 — session 3 (Evidence agent evals, #21/#23)
+- Shared runtime vendored in `vendor/agent` (and `vendor/llm` re-synced from the hub).
+- `src/agent/evidence.js`: Evidence agent config (system prompt, 7 tools, Sonnet 5, 10 steps and 120k tokens per run, no write without approval).
+- `src/agent/evals/scenarios.js`: 10 golden scenarios, replayed in `npm test` through the real runtime, the real tool code and the approval gate, over in-memory data. 40 tests pass on this branch.
+- Honest limit: the recordings are hand-written model replies. They prove the harness, tools, gate and grounding, not the model's judgement. No live eval has been run (it costs model calls and needs the coordinator's OK).
+- Not done: the agent is not wired into the app yet (no queue consumer, start trigger, approval UI or timeline). The safety-relevance judgement (#21) still has no diff to read.

@@ -7,6 +7,7 @@
     "test": "node --test \"src/**/*.test.js\""
   },
   "dependencies": {
+    "@codegeist/agent": "file:./vendor/agent",
     "@codegeist/llm": "file:./vendor/llm",
     "@forge/api": "^8.5.0",
     "@forge/bridge": "^7.3.0",
