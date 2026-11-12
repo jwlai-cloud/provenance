@@ -5,8 +5,10 @@
 // AMP agent identities become source 0 once Atlassian publishes them.
 const AI = /\b(copilot|rovo ?dev|claude|cursor|codex|devin|gemini|chatgpt|openai)\b|\[bot\]|noreply@anthropic\.com/i;
 
-export const isAgent = (person) => !!person && AI.test(`${person.name ?? ''} ${person.email ?? ''}`);
-const emailOf = (p) => String(p?.email ?? '').toLowerCase();
+// A person is { name, email?, accountId?, type? }. Bitbucket hides emails, so approvers are
+// matched by Atlassian account ID; commit authors usually by email. Reviewer groups may list either.
+export const isAgent = (person) => !!person && (person.type === 'app_user' || AI.test(`${person.name ?? ''} ${person.email ?? ''}`));
+const idsOf = (p) => [p?.email, p?.accountId].filter(Boolean).map((x) => String(x).toLowerCase());
 const short = (sha) => String(sha ?? '').slice(0, 7);
 
 // Trailers: "Key: value" lines anywhere in the commit message.
@@ -49,22 +51,27 @@ export function label(change, agentSessions = []) {
   if (!commits.length || commits.some((c) => !c.author?.name || !c.author?.email)) {
     return { label: 'unknown', source: commits.length ? 'Commit author missing' : 'No commits recorded for this change' };
   }
+  // A missing message (e.g. a truncated webhook payload) means trailers could not be read.
+  if (commits.some((c) => c.message == null)) return { label: 'unknown', source: 'Commit message missing, so AI trailers could not be checked' };
   return { label: 'human', source: 'Human commit authors, no AI markers' };
 }
 
 // People who ran the agent for this change: the PR author, human authors of AI-marked
 // commits, and whoever ran a linked agent session.
-export function runners(change, agentSessions = []) {
-  const set = new Set();
-  if (change.author && !isAgent(change.author)) set.add(emailOf(change.author));
+// People who ran the agent for this change: the PR author, human authors of AI-marked
+// commits, and whoever ran a linked agent session.
+export function runnerPeople(change, agentSessions = []) {
+  const people = [];
+  if (change.author && !isAgent(change.author)) people.push(change.author);
   for (const c of change.commits ?? []) {
     const marked = trailers(c.message).some((t) => t.key === 'agent-logs-url' || (['co-authored-by', 'assisted-by'].includes(t.key) && AI.test(t.value)));
-    if (marked && c.author && !isAgent(c.author)) set.add(emailOf(c.author));
+    if (marked && c.author && !isAgent(c.author)) people.push(c.author);
   }
-  for (const s of sessionsFor(change, agentSessions)) if (s.by) set.add(emailOf(s.by));
-  set.delete('');
-  return set;
+  for (const s of sessionsFor(change, agentSessions)) if (s.by) people.push(s.by);
+  return people;
 }
+
+export const runners = (change, agentSessions = []) => new Set(runnerPeople(change, agentSessions).flatMap(idsOf));
 
 export const needsCheck = (lbl) => lbl !== 'human';
 
@@ -81,14 +88,20 @@ export function checkChange({ change, riskControl, history, reviewerGroups = {} 
   const sessions = history.agentSessions ?? [];
   const ran = runners(change, sessions);
   const approvals = change.approvals ?? [];
-  const independent = approvals.filter((a) => !isAgent(a) && !ran.has(emailOf(a)));
+  // Fail closed when identities cannot be compared: an approver with no ID, or a runner known only by
+  // email while the approver is known only by account ID (Bitbucket hides approver emails).
+  const emailOnlyRunner = runnerPeople(change, sessions).some((p) => p.email && !p.accountId);
+  const comparable = (a) => idsOf(a).length > 0 && !(emailOnlyRunner && !a.email);
+  const independent = approvals.filter((a) => !isAgent(a) && comparable(a) && !idsOf(a).some((id) => ran.has(id)));
   const missing = [];
 
   if (!independent.length) {
     missing.push({
       code: 'independent',
       text: approvals.length
-        ? `Approved only by ${approvals.map((a) => a.name).join(', ')}, who ran the agent or is a bot`
+        ? approvals.some((a) => !isAgent(a) && !comparable(a))
+          ? `Cannot confirm ${approvals.map((a) => a.name).join(', ')} did not run the agent: the agent runner has no linked account`
+          : `Approved only by ${approvals.map((a) => a.name).join(', ')}, who ran the agent or is a bot`
         : 'No human approval',
     });
   }
@@ -111,7 +124,7 @@ export function checkChange({ change, riskControl, history, reviewerGroups = {} 
   }
 
   const group = (reviewerGroups[riskControl.riskClass] ?? []).map((e) => String(e).toLowerCase());
-  if (!independent.some((a) => group.includes(emailOf(a)))) {
+  if (!independent.some((a) => idsOf(a).some((id) => group.includes(id)))) {
     missing.push({
       code: 'qualified',
       text: independent.length
