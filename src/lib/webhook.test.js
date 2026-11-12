@@ -153,3 +153,15 @@ test('a body signed with a trailing newline still verifies after Forge strips it
   assert.equal(verifyDelivery('s3cret', '{"a":1}', sig), true);
   assert.equal(verifyDelivery('other', '{"a":1}', sig), false);
 });
+
+test('the newline allowance is exactly one newline, and still needs the secret', () => {
+  const body = '{"a":1}';
+  const sign = (text, key = 's3cret') => `sha256=${createHmac('sha256', key).update(text).digest('hex')}`;
+  assert.equal(verifyDelivery('s3cret', body, sign(body)), true);
+  assert.equal(verifyDelivery('s3cret', body, sign(`${body}\n\n`)), false);
+  assert.equal(verifyDelivery('s3cret', body, sign(`${body} `)), false);
+  assert.equal(verifyDelivery('', body, sign(body, '')), false);
+  assert.equal(verifyDelivery(undefined, body, sign(body)), false);
+  assert.equal(verifyDelivery('s3cret', body, undefined), false);
+  assert.equal(verifyDelivery('s3cret', body, 'sha256=zz'), false);
+});

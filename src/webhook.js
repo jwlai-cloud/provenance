@@ -33,7 +33,7 @@ export async function onBitbucket(request) {
     const secret = repo && (await kvs.getSecret(secretKey(repo)));
     if (!verifyDelivery(secret, request.body, header(request.headers, 'x-hub-signature'))) {
       // No secret or body content in logs: only what is needed to see why a delivery was refused.
-      console.warn(`bitbucket refused: repo=${repo ?? 'none'} secret=${secret ? 'set' : 'missing'} signature=${header(request.headers, 'x-hub-signature') ? 'present' : 'missing'} bodyLength=${request.body.length} bodySha=${sha(request.body).slice(0, 12)} headers=${Object.keys(request.headers ?? {}).join(',')}`);
+      console.warn(`bitbucket refused: repo=${repo ?? 'none'} secret=${secret ? 'set' : 'missing'} signature=${header(request.headers, 'x-hub-signature') ? 'present' : 'missing'} bodyLength=${request.body.length}`);
       return reply('unauthorized');
     }
     const payload = JSON.parse(request.body);
