@@ -22,6 +22,31 @@ test('scenario 3 drops the claim that cites nothing', async () => {
 
 test('scenario 2 records the rejection and no review request was written', async () => {
   const { results } = await runEvals(config, [scenarios[1]]);
+  assert.deepEqual(results[0].failures, []);
   const run = results[0].run;
   assert.deepEqual(run.approvals.map((a) => [a.tool, a.approved]), [['request_qualified_review', false], ['create_test_task', true]]);
+});
+
+test('the rule returns exactly the expected gaps in each scenario (nothing extra, nothing missing)', async () => {
+  for (const sc of scenarios) {
+    const r = await sc.fixtures.trace_requirement({ key: sc.gaps.key }, { cite: (id) => `c:${id}` });
+    assert.deepEqual(r.openGaps.map((g) => g.id).sort(), [...sc.gaps.ids].sort(), sc.name);
+  }
+});
+
+test('write tools are called with exactly the expected arguments, approved or not', async () => {
+  for (const sc of scenarios) {
+    const seen = [];
+    const fx = Object.fromEntries(Object.entries(sc.fixtures).map(([n, f]) => [n, (args, ctx) => (n.startsWith('request_') || n.startsWith('create_') ? seen.push([n, args]) : 0, f(args, ctx))]));
+    await runEvals(config, [{ ...sc, fixtures: fx }]);
+    const approved = sc.writes.filter(([n]) => sc.decisions?.[n] !== 'reject');
+    assert.deepEqual(seen, approved, sc.name);
+  }
+});
+
+test('scenarios give the same result when run twice in one process', async () => {
+  const first = await runEvals(config, scenarios);
+  const second = await runEvals(config, scenarios);
+  assert.equal(first.rate, 1);
+  assert.equal(second.rate, 1);
 });

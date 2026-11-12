@@ -185,7 +185,7 @@ export function makeTools(deps) {
   const request_qualified_review = {
     name: 'request_qualified_review',
     description:
-      "Ask the qualified reviewers for a risk class to review a change, with a comment on the requirement naming the change and the reviewers. Notifies watchers. Use when a gap says 'Approver not in Class X reviewers' or 'No human approval'.",
+      "Ask the qualified reviewers for a risk class to review a change, with a comment on the requirement naming the change and the reviewers. Notifies watchers. Use for an open gap with code 'independent' or 'qualified'; riskClass is the class of that gap's risk control.",
     effect: 'irreversible',
     schema: obj({ requirementKey: str('Requirement work item key'), changeId: str('Change ID, e.g. PR-112'), riskClass: str('Risk class letter, A to D') }, ['requirementKey', 'changeId', 'riskClass']),
     async run({ requirementKey, changeId, riskClass }, ctx) {
@@ -212,7 +212,7 @@ export function makeTools(deps) {
   const create_test_task = {
     name: 'create_test_task',
     description:
-      'Create a Jira Task, linked to the test, to run the test after a change merged, when a gap says there is no passing test since the change. If the project has no Task type, comments on the test instead.',
+      'Create a Jira Task, linked to the test, to run the test after a change merged, for an open gap with code 'test' (no passing test since the change merged). If the project has no Task type, comments on the test instead.',
     effect: 'write',
     schema: obj({ testKey: str('Test work item key'), changeId: str('Change ID the run must follow') }, ['testKey', 'changeId']),
     async run({ testKey, changeId }, ctx) {
