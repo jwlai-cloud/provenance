@@ -153,3 +153,15 @@ test('crafted out-of-scope keys are refused in code (the runtime does not enforc
   // Without a run (Rovo actions), keys from any project the app can read are allowed.
   assert.equal((await tools.trace_requirement.run({ key: 'PROV-1' }, ctx())).requirement.key, 'PROV-1');
 });
+
+test('the runtime checks argument patterns before a tool runs', async () => {
+  const { defineTools, checkArgs } = await import('@codegeist/agent');
+  const defined = defineTools(Object.values(makeTools(fakeDeps())));
+  const tool = (n) => defined.get(n);
+  assert.equal(checkArgs(tool('trace_requirement'), { key: 'PROV-1' }).ok, true);
+  assert.equal(checkArgs(tool('trace_requirement'), { key: 'PROV-1 OR project = HR' }).ok, false);
+  assert.equal(checkArgs(tool('get_change'), { changeId: 'PR-112" OR 1=1' }).ok, false);
+  assert.equal(checkArgs(tool('find_changes'), { label: 'everything' }).ok, false);
+  assert.equal(checkArgs(tool('request_qualified_review'), { requirementKey: 'PROV-1', changeId: 'PR-112', riskClass: 'Z' }).ok, false);
+  assert.equal(checkArgs(tool('get_change'), { changeId: 'PR-112', extra: 1 }).ok, false);
+});

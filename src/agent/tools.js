@@ -14,7 +14,11 @@ const RULE =
   'An AI-authored, AI-assisted or unknown change on a risk control needs all three: (1) approval by a human who did not run the agent, (2) a linked test that passed after the change merged, (3) an approver in the reviewer group for the risk class.';
 const DEFAULT_PROJECT = 'PROV'; // ponytail: the demo project; tools take projectKey when teams have more
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
-const str = (description) => ({ type: 'string', description });
+// Argument shapes the runtime checks before run() (hub runtime enforces the schema). The code checks
+// below still run: they bind keys to the run's scope, which a pattern can't express.
+const keyArg = (description) => ({ type: 'string', pattern: '^[A-Za-z][A-Za-z0-9]{1,9}-[0-9]{1,9}$', description });
+const changeArg = (description) => ({ type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_./-]{0,120}$', description });
+const projectArg = (description) => ({ type: 'string', pattern: '^[A-Za-z][A-Za-z0-9]{1,9}$', description });
 const up = (s) => String(s ?? '').trim().toUpperCase();
 const trim = (s, n) => (s == null ? null : String(s).length > n ? `${String(s).slice(0, n)}…` : String(s));
 // Results stay under the runtime's 8 KB cut: lists are capped and say how many were left out.
@@ -101,7 +105,7 @@ export function makeTools(deps) {
     description:
       'Trace a requirement (or risk control) work item to its risk controls, tests and latest test runs, the code changes that name it (with AI authorship label and the evidence that set it), approvals, and open verification gaps.',
     effect: 'read',
-    schema: obj({ key: str('Work item key of a requirement or risk control, e.g. PROV-1') }, ['key']),
+    schema: obj({ key: keyArg('Work item key of a requirement or risk control, e.g. PROV-1') }, ['key']),
     async run({ key }, ctx) {
       return citeTrace(await deps.trace(inScope(key, ctx)), ctx);
     },
@@ -111,7 +115,7 @@ export function makeTools(deps) {
     name: 'explain_gap',
     description: 'Explain which of the three verification conditions are missing for each AI-written or unknown change on a requirement or risk control, and whether it can be marked Verified.',
     effect: 'read',
-    schema: obj({ key: str('Work item key of a requirement or risk control') }, ['key']),
+    schema: obj({ key: keyArg('Work item key of a requirement or risk control') }, ['key']),
     async run({ key }, ctx) {
       const t = await deps.trace(inScope(key, ctx));
       return {
@@ -139,10 +143,10 @@ export function makeTools(deps) {
     description: 'List code changes in a project, filtered by authorship label (human, ai-authored, ai-assisted, unknown, or "ai" for any AI-written), component or topic, and release.',
     effect: 'read',
     schema: obj({
-      label: str('human, ai-authored, ai-assisted, unknown, or ai'),
-      component: str('Component or topic word, e.g. Alarms'),
-      release: str('Release, e.g. 2.3'),
-      projectKey: str('Jira project key; defaults to PROV'),
+      label: { type: 'string', enum: ['human', 'ai-authored', 'ai-assisted', 'unknown', 'ai'], description: 'Authorship label; ai means any AI-written change' },
+      component: { type: 'string', maxLength: 60, description: 'Component or topic word, e.g. Alarms' },
+      release: { type: 'string', pattern: '^[A-Za-z0-9._-]{1,20}$', description: 'Release, e.g. 2.3' },
+      projectKey: projectArg('Jira project key; defaults to PROV'),
     }),
     async run(args, ctx) {
       const { history } = await deps.loadProject(projectOf(args.projectKey, null, ctx));
@@ -171,7 +175,7 @@ export function makeTools(deps) {
     description:
       'Read one code change in full: commits with authors and messages (AI trailers), approvals with times, merge time, linked work items, and its authorship label with the evidence. The code diff is not available yet (ADR 0006).',
     effect: 'read',
-    schema: obj({ changeId: str('Change ID, e.g. PR-112'), projectKey: str('Jira project key; defaults to PROV') }, ['changeId']),
+    schema: obj({ changeId: changeArg('Change ID, e.g. PR-112'), projectKey: projectArg('Jira project key; defaults to PROV') }, ['changeId']),
     async run({ changeId, projectKey }, ctx) {
       const id = changeIdOf(changeId);
       const { history } = await deps.loadProject(projectOf(projectKey, null, ctx));
@@ -202,7 +206,7 @@ export function makeTools(deps) {
     name: 'latest_test_runs',
     description: 'List the recorded runs of a Test work item, newest first, with result and time.',
     effect: 'read',
-    schema: obj({ testKey: str('Test work item key, e.g. PROV-3'), projectKey: str('Jira project key; defaults to PROV') }, ['testKey']),
+    schema: obj({ testKey: keyArg('Test work item key, e.g. PROV-3'), projectKey: projectArg('Jira project key; defaults to PROV') }, ['testKey']),
     async run({ testKey, projectKey }, ctx) {
       const key = inScope(testKey, ctx);
       const { history } = await deps.loadProject(projectOf(projectKey, key, ctx));
@@ -221,7 +225,7 @@ export function makeTools(deps) {
     description:
       "Ask the qualified reviewers for a risk class to review a change, with a comment on the requirement naming the change and the reviewers. Notifies watchers. Use for an open gap with code 'independent' or 'qualified'; riskClass is the class of that gap's risk control.",
     effect: 'irreversible',
-    schema: obj({ requirementKey: str('Requirement work item key'), changeId: str('Change ID, e.g. PR-112'), riskClass: str('Risk class letter, A to D') }, ['requirementKey', 'changeId', 'riskClass']),
+    schema: obj({ requirementKey: keyArg('Requirement work item key'), changeId: changeArg('Change ID, e.g. PR-112'), riskClass: { type: 'string', enum: ['A', 'B', 'C', 'D', 'a', 'b', 'c', 'd'], description: 'Risk class letter, A to D' } }, ['requirementKey', 'changeId', 'riskClass']),
     async run({ requirementKey, changeId, riskClass }, ctx) {
       const { req: key, id, gaps, rcs } = await bindWrite(deps, ctx, { requirementKey, changeId });
       const cls = up(riskClass);
@@ -249,7 +253,7 @@ export function makeTools(deps) {
       'Create a Jira Task, linked to the test, to run the test after a change merged, for an open gap with code "test" (no passing test since the change merged). If the project has no Task type, comments on the test instead.',
     effect: 'write',
     schema: obj(
-      { testKey: str('Test work item key'), changeId: str('Change ID the run must follow'), requirementKey: str('Requirement work item key; taken from the run when there is one') },
+      { testKey: keyArg('Test work item key'), changeId: changeArg('Change ID the run must follow'), requirementKey: keyArg('Requirement work item key; taken from the run when there is one') },
       ['testKey', 'changeId'],
     ),
     async run({ testKey, changeId, requirementKey }, ctx) {
@@ -286,7 +290,7 @@ export function makeTools(deps) {
     description:
       'Record your verdict on the change, once, before the final answer: sufficiently_verified when the change has no open gap, not_sufficiently_verified when it has at least one, could_not_check when the change could not be found or read. The rules check the value.',
     effect: 'read',
-    schema: obj({ changeId: str('Change ID the verdict is about'), verdict: { type: 'string', enum: ['sufficiently_verified', 'not_sufficiently_verified', 'could_not_check'], description: 'The verdict' } }, ['changeId', 'verdict']),
+    schema: obj({ changeId: changeArg('Change ID the verdict is about'), verdict: { type: 'string', enum: ['sufficiently_verified', 'not_sufficiently_verified', 'could_not_check'], description: 'The verdict' } }, ['changeId', 'verdict']),
     async run({ changeId, verdict }, ctx) {
       const id = changeIdOf(changeId);
       const requirement = ctx?.input?.requirementKey;
