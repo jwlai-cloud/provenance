@@ -130,7 +130,7 @@ resolver.define('getProject', async ({ payload }) => {
   };
 });
 
-resolver.define('bitbucketSetup', ({ payload }) => bitbucketSetup({ projectKey: projectOf(payload) }));
+resolver.define('bitbucketSetup', ({ payload }) => bitbucketSetup({ projectKey: projectOf(payload), repo: payload?.repo, rotate: payload?.rotate === true }));
 
 resolver.define('saveReviewerGroups', async ({ payload }) => {
   const projectKey = projectOf(payload);

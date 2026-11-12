@@ -1,101 +1,115 @@
 // Bitbucket webhook receiver (ADR 0006, option 1). Inbound only: Bitbucket posts signed events to
 // this app's web trigger; nothing calls out of Atlassian.
 import { webTrigger } from '@forge/api';
-import { kvs } from '@forge/kvs';
+import { kvs, WhereConditions } from '@forge/kvs';
 import { Queue } from '@forge/events';
 import { randomBytes } from 'node:crypto';
 import { asUser, route, jira } from './atlassian.js';
-import { loadProject, saveHistory, saveConfig, syncGaps } from './data.js';
-import { verifySignature, header, pushedCommits, isPullRequestEvent, pullRequestChange, mergeWebhookChange, projectsOf } from './lib/webhook.js';
+import { loadProject, saveHistory, syncGaps } from './data.js';
+import {
+  verifySignature, header, sha, isRepoName, claimedRepo, pushedCommits, isPullRequestEvent, slimPullRequestPayload, consistent,
+  pullRequestChange, slimCommit, mergeWebhookChange, projectsOf, fitHistory,
+} from './lib/webhook.js';
 
 export const HOOK_KEY = 'prov-bitbucket-hook';
-const SECRET_KEY = 'bitbucket-webhook-secret';
 const queue = new Queue({ key: 'prov-jobs' });
+// One Bitbucket job at a time: jobs read, change and write the same Jira project property.
+const serial = { concurrency: { key: 'bitbucket', limit: 1 } };
 // Static web trigger (Runs on Atlassian): the handler returns one of the outputs in manifest.yml.
 const reply = (outputKey) => ({ outputKey });
+
+// Storage keys are hashes: repo and branch names contain characters Forge storage keys do not allow.
+const secretKey = (repo) => `bbs:${sha(repo)}`;
+const repoKey = (repo) => `bbr:${sha(repo)}`;
+const branchPrefix = (repo, branch) => `bbb:${sha(`${repo}\n${branch}`).slice(0, 40)}:`;
 
 // ---------- Web trigger: check, log, queue. Answers fast; the work runs in the queue. ----------
 
 export async function onBitbucket(request) {
-  if (request.method !== 'POST') return reply('bad-request');
-  const secret = await kvs.getSecret(SECRET_KEY);
-  // Fail closed: no secret set up yet, or a bad signature, and nothing is stored.
-  if (!verifySignature(secret, request.body, header(request.headers, 'x-hub-signature'))) return reply('unauthorized');
-  const eventKey = header(request.headers, 'x-event-key') ?? '';
-  let payload;
   try {
-    payload = JSON.parse(request.body);
-  } catch {
-    return reply('bad-request');
+    if (request.method !== 'POST' || typeof request.body !== 'string') return reply('bad-request');
+    // Each repo has its own secret, so a leaked one affects that repo only. No secret: refused.
+    const repo = claimedRepo(request.body);
+    const secret = repo && (await kvs.getSecret(secretKey(repo)));
+    if (!verifySignature(secret, request.body, header(request.headers, 'x-hub-signature'))) return reply('unauthorized');
+    const payload = JSON.parse(request.body);
+    const eventKey = header(request.headers, 'x-event-key') ?? '';
+    // Field names only, so the first real delivery confirms the payload fields we rely on.
+    console.log(`bitbucket ${eventKey} fields=${Object.keys(payload).join(',')} pr=${Object.keys(payload.pullrequest ?? {}).join(',')}`);
+
+    const isPush = eventKey === 'repo:push';
+    if (!isPush && !(isPullRequestEvent(eventKey) && consistent(eventKey, payload))) return reply('ignored');
+    // A signed delivery replayed later is dropped: the same body is handled once.
+    // ponytail: one small key per delivery, never cleaned up. Add a scheduled clean-up if volume grows.
+    const seen = `bbd:${sha(`${eventKey}\n${request.body}`)}`;
+    if (await kvs.get(seen)) return reply('ignored');
+    await kvs.set(seen, 1);
+
+    const receivedAt = new Date().toISOString();
+    if (isPush) await queue.push({ body: { type: 'bitbucket-push', pushes: pushedCommits(payload), receivedAt }, ...serial });
+    else await queue.push({ body: { type: 'bitbucket-pr', eventKey, payload: slimPullRequestPayload(payload), receivedAt }, ...serial });
+    return reply('queued');
+  } catch (e) {
+    console.error(`bitbucket webhook failed: ${e.message}`);
+    return reply('error');
   }
-  // Logged on every delivery, so the first real event confirms the payload fields we rely on.
-  console.log(`bitbucket ${eventKey} ${header(request.headers, 'x-request-uuid') ?? ''} fields=${Object.keys(payload).join(',')} pr=${Object.keys(payload.pullrequest ?? {}).join(',')}`);
-  const receivedAt = new Date().toISOString();
-  if (eventKey === 'repo:push') {
-    await queue.push({ body: { type: 'bitbucket-push', pushes: pushedCommits(payload), receivedAt } });
-  } else if (isPullRequestEvent(eventKey)) {
-    // Only the fields the mapper reads, to keep the queue message small.
-    const { pullrequest: pr, repository, approval } = payload;
-    const slim = {
-      pullrequest: { id: pr?.id, title: pr?.title, state: pr?.state, author: pr?.author, source: pr?.source, destination: pr?.destination, updated_on: pr?.updated_on, links: pr?.links, participants: pr?.participants },
-      repository: { full_name: repository?.full_name },
-      approval,
-    };
-    await queue.push({ body: { type: 'bitbucket-pr', eventKey, payload: slim, receivedAt } });
-  } else {
-    return reply('ignored');
-  }
-  return reply('queued');
 }
 
 // ---------- Queue jobs ----------
 
-const branchKey = (repo, branch) => `bbb:${repo}:${branch}`.slice(0, 500);
-
 export async function storePushes({ pushes }) {
   for (const p of pushes ?? []) {
-    for (const c of p.commits) await kvs.set(`bbc:${c.hash}`, { ...c, message: c.message == null ? null : String(c.message).slice(0, 2000) });
-    // ponytail: newest 100 commit hashes per branch. A longer-lived branch loses its oldest commits,
-    // which then show as missing and label the change unknown rather than guess.
-    const old = (await kvs.get(branchKey(p.repo, p.branch))) ?? [];
-    await kvs.set(branchKey(p.repo, p.branch), [...new Set([...old, ...p.commits.map((c) => c.hash)])].slice(-100));
+    // One key per commit, so two pushes to a branch cannot overwrite each other's list.
+    for (const c of p.commits) await kvs.set(`${branchPrefix(p.repo, p.branch)}${c.hash}`, c);
   }
+}
+
+async function branchCommits(repo, branch) {
+  // ponytail: first 100 commits of a branch. Beyond that, commits are missing and the change is unknown.
+  const res = await kvs.query().where('key', WhereConditions.beginsWith(branchPrefix(repo, branch))).limit(100).getMany();
+  return (res.results ?? []).map((r) => r.value);
 }
 
 export async function storePullRequest({ eventKey, payload, receivedAt }) {
   const repo = payload.repository?.full_name;
-  const hashes = (await kvs.get(branchKey(repo, payload.pullrequest?.source?.branch?.name))) ?? [];
-  const commits = (await Promise.all(hashes.slice(-50).map((h) => kvs.get(`bbc:${h}`)))).filter(Boolean);
+  const setup = await kvs.get(repoKey(repo));
+  const pr = payload.pullrequest;
+  const commits = await branchCommits(pr.source?.repository?.full_name ?? repo, pr.source?.branch?.name);
   const change = pullRequestChange({ eventKey, payload, commits, receivedAt });
-  const projects = projectsOf(change);
-  if (!projects.length) return console.log(`bitbucket ${change.id}: names no work item, not stored`);
+  // A repo writes only to the Jira projects an admin connected it to.
+  const projects = projectsOf(change, setup?.projectKeys ?? []);
+  if (!projects.length) return console.log(`bitbucket ${change.id}: names no work item in a connected project, not stored`);
   for (const projectKey of projects) {
-    try {
-      const { history, config } = await loadProject(projectKey);
-      const old = history.changes.find((c) => c.id === change.id);
-      // Keep stored commit messages short: the project property holds at most 32 KB.
-      const merged = mergeWebhookChange(old, change);
-      merged.commits = merged.commits.map((c) => ({ ...c, message: c.message == null ? null : c.message.slice(0, 500) }));
-      await saveHistory(projectKey, { ...history, changes: [...history.changes.filter((c) => c.id !== change.id), merged] });
-      await saveConfig(projectKey, { ...config, bitbucket: { ...(config.bitbucket ?? {}), lastEvent: { eventKey, change: change.id, at: receivedAt } } });
-      await syncGaps(projectKey);
-    } catch (e) {
-      // A key prefix that is not a Jira project (e.g. "UTF-8") lands here and is skipped.
-      console.warn(`bitbucket ${change.id}: not stored in ${projectKey}: ${e.message}`);
-    }
+    const { history } = await loadProject(projectKey);
+    const merged = mergeWebhookChange(history.changes.find((c) => c.id === change.id), change);
+    merged.commits = merged.commits.slice(0, 30).map(slimCommit);
+    const { history: next, evicted, fits } = fitHistory({ ...history, changes: [...history.changes.filter((c) => c.id !== change.id), merged] });
+    if (!fits) throw new Error(`history of ${projectKey} does not fit a project property even after dropping old Bitbucket changes`);
+    if (evicted.length) console.warn(`bitbucket: dropped oldest changes from ${projectKey} to fit: ${evicted.join(', ')}`);
+    await saveHistory(projectKey, next);
+    // Kept in Forge storage, not in project config: config is edited by people at the same time.
+    await kvs.set(`bbl:${projectKey}`, { eventKey, change: change.id, at: receivedAt, evicted });
+    // ponytail: a full re-check per event. Throttle to once a minute per project if events burst.
+    await syncGaps(projectKey);
   }
 }
 
 // ---------- Setup (Jira admins only: the secret is shown) ----------
 
-export async function bitbucketSetup({ projectKey }) {
+export async function bitbucketSetup({ projectKey, repo, rotate }) {
   const perms = await jira(asUser(), route`/rest/api/3/mypermissions?permissions=ADMINISTER`);
-  if (!perms?.permissions?.ADMINISTER?.havePermission) throw new Error('Only Jira admins can see the webhook setup.');
-  let secret = await kvs.getSecret(SECRET_KEY);
-  if (!secret) {
-    secret = randomBytes(24).toString('hex');
-    await kvs.setSecret(SECRET_KEY, secret);
-  }
-  const { config } = await loadProject(projectKey);
-  return { url: await webTrigger.getUrl(HOOK_KEY), secret, lastEvent: config.bitbucket?.lastEvent ?? null };
+  if (!perms?.permissions?.ADMINISTER?.havePermission) throw new Error('Only Jira admins can set up the Bitbucket webhook.');
+  const name = String(repo ?? '').trim();
+  if (!isRepoName(name)) throw new Error('Give the repository as workspace/repository, for example acme/pump-firmware.');
+  await jira(asUser(), route`/rest/api/3/project/${projectKey}`); // the project must exist and be visible to this admin
+  if (rotate || !(await kvs.getSecret(secretKey(name)))) await kvs.setSecret(secretKey(name), randomBytes(24).toString('hex'));
+  const old = (await kvs.get(repoKey(name))) ?? { repo: name, projectKeys: [] };
+  await kvs.set(repoKey(name), { repo: name, projectKeys: [...new Set([...old.projectKeys, projectKey])] });
+  return {
+    repo: name,
+    projectKey,
+    url: await webTrigger.getUrl(HOOK_KEY),
+    secret: await kvs.getSecret(secretKey(name)), // read back, so two admins see the same stored value
+    lastEvent: (await kvs.get(`bbl:${projectKey}`)) ?? null,
+  };
 }

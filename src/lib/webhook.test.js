@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { verifySignature, header, pushedCommits, pullRequestChange, mergeWebhookChange, projectsOf } from './webhook.js';
+import { verifySignature, header, pushedCommits, pullRequestChange, mergeWebhookChange, projectsOf, claimedRepo, consistent, slimPullRequestPayload, slimCommit, fitHistory } from './webhook.js';
 import { label, checkChange } from './provenance.js';
 
 test("Bitbucket's published signature test vector verifies", () => {
@@ -66,7 +66,7 @@ test('push events give commits per branch; deleted branches are skipped', () => 
 test('approved then fulfilled: labelled, approved by Dana, merge time = delivery time, flag clears with a later test', () => {
   const commits = pushedCommits(push)[0].commits;
   const approved = pullRequestChange({ eventKey: 'pullrequest:approved', payload: { pullrequest: pr, repository, approval: { date: '2026-11-11T09:00:00Z', user: dana } }, commits, receivedAt: '2026-11-11T09:00:01Z' });
-  const fulfilled = pullRequestChange({ eventKey: 'pullrequest:fulfilled', payload: { pullrequest: { ...pr, updated_on: '2026-11-11T12:00:00Z', participants: [{ user: dana, approved: true, participated_on: '2026-11-11T09:00:00Z' }] }, repository }, commits, receivedAt: '2026-11-11T12:00:02Z' });
+  const fulfilled = pullRequestChange({ eventKey: 'pullrequest:fulfilled', payload: { pullrequest: { ...pr, state: 'MERGED', updated_on: '2026-11-11T12:00:00Z', participants: [{ user: dana, approved: true, participated_on: '2026-11-11T09:00:00Z' }] }, repository }, commits, receivedAt: '2026-11-11T12:00:02Z' });
   const c = mergeWebhookChange(approved, fulfilled);
   assert.equal(c.id, 'acme/pump-PR-7');
   assert.equal(c.mergedAt, '2026-11-11T12:00:02Z');
@@ -82,20 +82,67 @@ test('approved then fulfilled: labelled, approved by Dana, merge time = delivery
 
 test('a late, older event never wipes the merge or the commits', () => {
   const commits = pushedCommits(push)[0].commits;
-  const merged = pullRequestChange({ eventKey: 'pullrequest:fulfilled', payload: { pullrequest: { ...pr, updated_on: '2026-11-11T12:00:00Z' }, repository }, commits, receivedAt: '2026-11-11T12:00:02Z' });
+  const merged = pullRequestChange({ eventKey: 'pullrequest:fulfilled', payload: { pullrequest: { ...pr, state: 'MERGED', updated_on: '2026-11-11T12:00:00Z' }, repository }, commits, receivedAt: '2026-11-11T12:00:02Z' });
   const stale = pullRequestChange({ eventKey: 'pullrequest:updated', payload: { pullrequest: pr, repository }, commits: [], receivedAt: '2026-11-11T12:00:05Z' });
   const kept = mergeWebhookChange(merged, stale);
   assert.equal(kept.mergedAt, '2026-11-11T12:00:02Z');
   assert.equal(kept.commits.length, 1);
 });
 
-test('unapproved removes the approval', () => {
-  const withApproval = { ...pr, participants: [{ user: dana, approved: true, participated_on: '2026-11-11T09:00:00Z' }] };
-  const c = pullRequestChange({ eventKey: 'pullrequest:unapproved', payload: { pullrequest: withApproval, repository, approval: { user: dana } }, commits: [], receivedAt: 'x' });
-  assert.equal(c.approvals.length, 0);
+test('unapproved removes the approval; a later plain update does not drop one', () => {
+  const approved = pullRequestChange({ eventKey: 'pullrequest:approved', payload: { pullrequest: pr, repository, approval: { date: '2026-11-11T09:00:00Z', user: dana } }, commits: [], receivedAt: 'x' });
+  const updated = pullRequestChange({ eventKey: 'pullrequest:updated', payload: { pullrequest: { ...pr, updated_on: '2026-11-11T11:00:00Z' }, repository }, commits: [], receivedAt: 'x' });
+  assert.equal(mergeWebhookChange(approved, updated).approvals.length, 1);
+  const unapproved = pullRequestChange({ eventKey: 'pullrequest:unapproved', payload: { pullrequest: { ...pr, updated_on: '2026-11-11T11:30:00Z' }, repository, approval: { user: dana } }, commits: [], receivedAt: 'x' });
+  assert.equal(mergeWebhookChange(approved, unapproved).approvals.length, 0);
 });
 
 test('commits never seen in a push leave the change unknown, not human', () => {
-  const c = pullRequestChange({ eventKey: 'pullrequest:fulfilled', payload: { pullrequest: { ...pr, title: 'PROV-2 fix' }, repository }, commits: [], receivedAt: '2026-11-11T12:00:00Z' });
+  const c = pullRequestChange({ eventKey: 'pullrequest:fulfilled', payload: { pullrequest: { ...pr, state: 'MERGED', title: 'PROV-2 fix' }, repository }, commits: [], receivedAt: '2026-11-11T12:00:00Z' });
   assert.equal(label(c).label, 'unknown');
+});
+
+test('the event key must agree with the signed body', () => {
+  const open = { pullrequest: pr, repository };
+  const merged = { pullrequest: { ...pr, state: 'MERGED' }, repository };
+  assert.equal(consistent('pullrequest:fulfilled', open), false); // an "updated" body resent as "merged"
+  assert.equal(consistent('pullrequest:fulfilled', merged), true);
+  assert.equal(consistent('pullrequest:updated', merged), false);
+  const approvedBody = { pullrequest: { ...pr, participants: [{ user: dana, approved: true }] }, repository, approval: { user: dana } };
+  const withdrawnBody = { pullrequest: pr, repository, approval: { user: dana } };
+  assert.equal(consistent('pullrequest:approved', approvedBody), true);
+  assert.equal(consistent('pullrequest:approved', withdrawnBody), false); // an "unapproved" body resent as "approved"
+  assert.equal(consistent('pullrequest:unapproved', withdrawnBody), true);
+  assert.equal(consistent('pullrequest:updated', { pullrequest: { ...pr, updated_on: 'not a date' }, repository }), false);
+});
+
+test('the claimed repo is read only to pick a secret, and odd names are refused', () => {
+  assert.equal(claimedRepo(JSON.stringify({ repository })), 'acme/pump');
+  assert.equal(claimedRepo(JSON.stringify({ repository: { full_name: '../x y' } })), null);
+  assert.equal(claimedRepo('not json'), null);
+});
+
+test('a repo writes only to the projects it is connected to', () => {
+  const c = { issueKeys: ['PROV-2', 'SECRET-1', 'UTF-8'] };
+  assert.deepEqual(projectsOf(c, ['PROV']), ['PROV']);
+  assert.deepEqual(projectsOf(c, []), []);
+});
+
+test('payloads and commits are slimmed before queueing and storing', () => {
+  const fat = { pullrequest: { ...pr, author: { ...sam, links: { avatar: 'x'.repeat(5000) } }, description: 'y'.repeat(50000) }, repository: { full_name: 'acme/pump', big: 'z'.repeat(9000) } };
+  assert.ok(JSON.stringify(slimPullRequestPayload(fat)).length < 1500);
+  const c = slimCommit({ sha: 'a', author: null, date: 'd', message: 'Long prose here\n\nRefs PROV-2\nCo-Authored-By: Claude <noreply@anthropic.com>' });
+  assert.equal(c.message, 'Co-Authored-By: Claude <noreply@anthropic.com>');
+  assert.equal(slimCommit({ sha: 'a', message: null }).message, null);
+  assert.equal(pushedCommits({ repository, push: { changes: [{ new: { type: 'branch', name: 'b' }, commits: [{ hash: '../bad' }, { hash: 'abc1234' }] }] } })[0].commits.length, 1);
+});
+
+test('history is kept under the project property limit by dropping the oldest Bitbucket changes', () => {
+  const big = (id, at) => ({ id, origin: 'bitbucket', updatedOn: at, pad: 'x'.repeat(9000) });
+  const h = { changes: [{ id: 'PR-101', pad: 'x'.repeat(2000) }, big('a', '2026-01-01T00:00:00Z'), big('b', '2026-02-01T00:00:00Z'), big('c', '2026-03-01T00:00:00Z'), big('d', '2026-04-01T00:00:00Z')], testRuns: [] };
+  const r = fitHistory(h);
+  assert.deepEqual(r.evicted, ['a']);
+  assert.deepEqual(r.history.changes.map((c) => c.id), ['PR-101', 'b', 'c', 'd']);
+  assert.equal(r.fits, true);
+  assert.equal(fitHistory({ changes: [{ id: 'sample', pad: 'x'.repeat(40000) }] }).fits, false);
 });

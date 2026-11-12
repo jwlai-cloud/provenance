@@ -178,6 +178,10 @@ modules:
             statusCode: 400
             contentType: text/plain
             body: Not a JSON POST
+          - key: error
+            statusCode: 500
+            contentType: text/plain
+            body: Could not queue the event
   consumer:
     - key: prov-job-consumer
       queue: prov-jobs

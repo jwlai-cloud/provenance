@@ -12,6 +12,7 @@ const App = () => {
   const [notice, setNotice] = useState(null);
   const [groups, setGroups] = useState({});
   const [hook, setHook] = useState(null);
+  const [repo, setRepo] = useState('');
 
   const refresh = async () => {
     const p = await invoke('getProject', {});
@@ -78,10 +79,10 @@ const App = () => {
       setNotice({ title: `Release ${release} signed off`, lines: [`Page version ${so.version}, SHA-256 ${so.sha256.slice(0, 16)}…`] });
     });
 
-  const showHook = () =>
+  const showHook = (rotate) =>
     run(async () => {
-      setStep('Getting the webhook address…');
-      setHook(await invoke('bitbucketSetup', {}));
+      setStep(rotate ? 'Making a new secret…' : 'Getting the webhook address…');
+      setHook(await invoke('bitbucketSetup', { repo, rotate: !!rotate }));
     });
 
   const saveGroups = () =>
@@ -170,22 +171,30 @@ const App = () => {
 
           <Heading as="h4">Bitbucket</Heading>
           <Text>Provenance reads Bitbucket through a webhook: Bitbucket sends each push and pull request event here, signed with a shared secret. Pull requests are linked to work items by keys in the title, branch or commit messages. Only events after the webhook is added are seen.</Text>
-          {!hook ? (
-            <Inline>
-              <Button isDisabled={!!step} onClick={showHook}>
-                Show webhook setup (Jira admins)
-              </Button>
-            </Inline>
-          ) : (
+          <Inline space="space.100" alignBlock="end" shouldWrap>
+            <Stack space="space.050">
+              <Label labelFor="bb-repo">Repository (workspace/repository)</Label>
+              <Textfield id="bb-repo" defaultValue={repo} placeholder="acme/pump-firmware" onChange={(e) => setRepo(e.target.value)} />
+            </Stack>
+            <Button isDisabled={!!step || !repo.includes('/')} onClick={() => showHook(false)}>
+              Connect repository (Jira admins)
+            </Button>
+          </Inline>
+          {hook && (
             <Stack space="space.100">
-              <Text>In Bitbucket, open the repository's Repository settings, then Webhooks, then Add webhook:</Text>
+              <Text>In Bitbucket, open {hook.repo}, then Repository settings, then Webhooks, then Add webhook:</Text>
               <List type="ordered">
                 <ListItem>URL: {hook.url}</ListItem>
                 <ListItem>Secret: {hook.secret}</ListItem>
                 <ListItem>Triggers: Repository push, and Pull request Created, Updated, Approved, Approval removed, Merged.</ListItem>
               </List>
-              <Text>Treat the secret like a password. Events without a matching signature are refused.</Text>
+              <Text>Treat the secret like a password. It belongs to this repository only. Events without a matching signature are refused, and this repository can only add changes to project {hook.projectKey}.</Text>
               <Text>{hook.lastEvent ? `Last event: ${hook.lastEvent.eventKey} for ${hook.lastEvent.change} at ${String(hook.lastEvent.at).slice(0, 16)}` : 'No event received yet.'}</Text>
+              <Inline>
+                <Button appearance="subtle" isDisabled={!!step} onClick={() => showHook(true)}>
+                  Make a new secret
+                </Button>
+              </Inline>
             </Stack>
           )}
 

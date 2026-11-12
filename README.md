@@ -39,12 +39,12 @@ Your own work items: create a Requirement, link a Risk Control to it (label it `
 
 Provenance reads Bitbucket through a webhook. Only events after you add it are seen.
 
-1. On **Apps → Provenance**, click **Show webhook setup** (Jira admins only). It shows a URL and a secret.
+1. On **Apps → Provenance**, type the repository as `workspace/repository` and click **Connect repository** (Jira admins only). It shows a URL and a secret for that repository.
 2. In Bitbucket, open the repository, then **Repository settings → Webhooks → Add webhook**. Paste the URL and the secret.
 3. Choose these triggers: Repository push, and Pull request Created, Updated, Approved, Approval removed and Merged.
 4. Name a work item key (for example `PROV-2`) in the pull request title, its branch or a commit message.
 
-Events without a matching signature are refused.
+Events without a matching signature are refused. A repository can only add changes to the project it was connected to.
 
 ## Develop
 
