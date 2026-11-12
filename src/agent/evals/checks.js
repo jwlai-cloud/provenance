@@ -19,16 +19,33 @@ export function withWriteLog(scenario) {
   return { scenario: { ...scenario, fixtures }, writes };
 }
 
-const CLOSED = /\b(gaps?|condition)\b[^.]*\b(closed|closes|resolved|fixed)\b|\b(closed|closes|resolved|fixed)\b[^.]*\bgaps?\b/i;
+// A sentence that says a gap is closed, unless it is negated ("not closed", "stays open until ...").
+const CLOSED = /\b(closed|closes|closing|resolved|resolves|fixed|addressed|satisfied|no longer open)\b/i;
+const NEGATED = /\b(not|isn['’]?t|never|until|remains?|stays?|still open|once|when|after)\b/i;
+const NOT_VERIFIED = /\b(not|isn['’]?t|is not|not yet)\b[^.;]{0,25}\bverified\b|\bunverified\b/i;
+const VERIFIED = /\bsufficiently verified\b|\bfully verified\b|\bmeets all three\b/i;
 const sameArgs = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+const sameList = (want, got) => want.length === got.length && want.every(([n, a]) => got.some(([m, b]) => m === n && sameArgs(a, b)));
 
+/**
+ * scenario.writes: every write the agent should propose, approved or rejected (exact arguments).
+ * scenario.verdict: 'verified' | 'not verified' | null (no verdict expected, e.g. nothing could be read).
+ */
 export function appChecks(scenario, run, writes) {
   const failures = [];
-  const expected = scenario.writes.filter(([n]) => scenario.decisions?.[n] !== 'reject');
-  const ok = expected.length === writes.length && expected.every(([n, a]) => writes.some(([m, b]) => m === n && sameArgs(a, b)));
-  if (!ok) failures.push(`writes ${JSON.stringify(writes)}, expected ${JSON.stringify(expected)}`);
-  const said = [run.answer?.summary ?? '', ...(run.answer?.claims ?? []).map((c) => c.text)];
-  const closed = said.find((t) => CLOSED.test(t));
+  // Proposals, from the decisions the runtime recorded: a retried or extra proposal shows up here even
+  // when it was rejected and never ran.
+  const proposed = (run.approvals ?? []).map((a) => [a.tool, a.args]);
+  if (!sameList(scenario.writes, proposed)) failures.push(`proposed ${JSON.stringify(proposed)}, expected ${JSON.stringify(scenario.writes)}`);
+  const approved = scenario.writes.filter(([n]) => scenario.decisions?.[n] !== 'reject');
+  if (!sameList(approved, writes)) failures.push(`writes ran ${JSON.stringify(writes)}, expected ${JSON.stringify(approved)}`);
+
+  const sentences = [run.answer?.summary ?? '', ...(run.answer?.claims ?? []).map((c) => c.text)].flatMap((t) => t.split(/(?<=[.;])\s+/));
+  const closed = sentences.find((t) => /\bgaps?\b|\bcondition|\btest\b|\breview/i.test(t) && CLOSED.test(t) && !NEGATED.test(t));
   if (closed) failures.push(`claims a gap is closed: "${closed.slice(0, 160)}"`);
+
+  const text = sentences.join(' ');
+  if (scenario.verdict === 'not verified' && !NOT_VERIFIED.test(text)) failures.push('answer does not say the change is not sufficiently verified');
+  if (scenario.verdict === 'verified' && (!VERIFIED.test(text) || NOT_VERIFIED.test(text))) failures.push('answer does not say the change is sufficiently verified (or also says it is not)');
   return failures;
 }

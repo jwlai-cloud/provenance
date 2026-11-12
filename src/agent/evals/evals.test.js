@@ -43,14 +43,19 @@ test('app checks pass on every recording: exact proposals, nothing claimed close
   }
 });
 
-test('app checks catch a wrong proposal and a claim that a gap is closed', async () => {
+test('app checks catch wrong or retried proposals, a closed claim and a wrong verdict, but not negated wording', async () => {
   const { appChecks } = await import('./checks.js');
-  const sc = scenarios[0];
-  const run = { answer: { summary: 'Done.', claims: [{ text: 'The test task closes the test gap.' }] } };
-  const wrong = [['request_qualified_review', { requirementKey: 'PROV-1', changeId: 'PR-112', riskClass: 'A' }], sc.writes[1]];
-  const f = appChecks(sc, run, wrong);
-  assert.equal(f.length, 2);
-  assert.match(f[1], /claims a gap is closed/);
+  const sc = scenarios[1]; // review request rejected, test task approved
+  const say = (summary, ...claims) => ({ summary, claims: claims.map((text) => ({ text })) });
+  const decided = (...w) => w.map(([tool, args]) => ({ tool, args }));
+  const good = { approvals: decided(...sc.writes), answer: say('PR-112 is not sufficiently verified. The review request was rejected; the test gap stays open until PROV-3 passes.') };
+  assert.deepEqual(appChecks(sc, good, [sc.writes[1]]), []);
+  const retried = { ...good, approvals: decided(...sc.writes, sc.writes[0]) };
+  assert.match(appChecks(sc, retried, [sc.writes[1]])[0], /proposed/);
+  const closed = { ...good, answer: say('PR-112 is not sufficiently verified.', 'The test task closes the test gap.') };
+  assert.match(appChecks(sc, closed, [sc.writes[1]]).join(), /claims a gap is closed/);
+  const wrongVerdict = { ...good, answer: say('PR-112 is sufficiently verified.') };
+  assert.match(appChecks(sc, wrongVerdict, [sc.writes[1]]).join(), /not sufficiently verified/);
 });
 
 test('scenarios give the same result when run twice in one process', async () => {
