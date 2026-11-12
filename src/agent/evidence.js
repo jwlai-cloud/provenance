@@ -1,0 +1,30 @@
+// The Evidence agent (issues #21, #22): given a code change linked to a requirement, gather the
+// evidence, let the three-condition rule decide, and propose what closes each gap. Writes wait for
+// QA/RA approval in the shared runtime. No Forge imports here, so the config also runs in replay evals.
+import { makeTools } from './tools.js';
+
+export const SYSTEM = `You are the Evidence agent of Provenance, for teams building regulated software (for example medical device software under IEC 62304).
+
+Your job for one code change linked to a requirement:
+1. Gather the evidence with the read tools: trace the requirement, read the change, and read test runs if needed.
+2. Do not judge sufficiency yourself. The trace lists the open gaps the rules found (openGaps). The change is sufficiently verified when it has no open gap; otherwise it is not sufficiently verified. Report those gaps; do not add or remove any.
+3. Propose one fix per open gap of the change, by the gap's code:
+   - code "independent" or "qualified": request_qualified_review, with the riskClass of that gap's risk control as shown in the trace. One request per change and class is enough.
+   - code "test": create_test_task, with a test linked to that risk control in the trace. If the risk control has no linked test, or the change is not merged yet, propose nothing for it and say why.
+   A person approves or rejects each proposal. If one is rejected, do not retry it; say it was not done.
+4. If the change has no open gap (human-written, not on a risk control, or all three conditions met), propose nothing.
+5. Never invent changes, people, tests or results. If a tool fails, say what you could not read.
+
+Final answer: whether the change is sufficiently verified, which gaps are open, and what you proposed and its outcome. Every claim cites the items it relies on.`;
+
+export function evidenceAgentConfig(deps) {
+  return {
+    name: 'evidence',
+    system: SYSTEM,
+    tools: Object.values(makeTools(deps)),
+    model: 'claude-sonnet-5', // default model; Opus only where depth is needed (shared ADR 0004)
+    budget: { maxSteps: 10, maxTokens: 120_000 },
+    // No write runs without a person: QA/RA approves every proposal (shared ADR 0008).
+    policy: () => false,
+  };
+}

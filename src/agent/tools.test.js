@@ -1,60 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeTools } from './tools.js';
-import { evaluate, label } from '../lib/provenance.js';
+import { fakeDeps as makeFakes } from './fakes.js';
 import { HISTORY, REVIEWER_GROUPS, withKeys } from '../lib/sample.js';
 
 const keys = { REQ_TUBE: 'PROV-1', RC_TUBE: 'PROV-2', TEST_TUBE: 'PROV-3', REQ_BATTERY: 'PROV-4', RC_BATTERY: 'PROV-5', TEST_BATTERY: 'PROV-6', REQ_HISTORY: 'PROV-7' };
 const history = withKeys(HISTORY, keys);
 const config = { reviewerGroups: REVIEWER_GROUPS };
 
-// Fake deps built from the sample data and the real rules.
-function fakeDeps() {
-  const comments = [];
-  const tasks = [];
-  const rc = { key: 'PROV-2', summary: 'rc', url: 'u2', riskClass: 'C', testKeys: ['PROV-3'], tests: [{ key: 'PROV-3', summary: 't', url: 'u3', latestRun: history.testRuns[0] }] };
-  return {
-    comments,
-    tasks,
-    trace: async (key) => {
-      const { changes, gaps } = evaluate({ requirement: { key }, riskControls: [rc], history, reviewerGroups: REVIEWER_GROUPS });
-      return {
-        issue: { key, summary: 'Pump stops insulin when the tube is blocked', url: 'u1' },
-        riskControls: [rc],
-        changes: changes.map((c) => ({ ...c, title: c.id, url: null, approvals: [{ id: `${c.id}-A1`, name: 'x', at: null }] })),
-        gaps,
-      };
-    },
-    loadProject: async () => ({ history, config }),
-    labelledChanges: (h) => h.changes.map((c) => ({ ...c, ...label(c, h.agentSessions), approvals: [] })),
-    memo: (() => {
-      const m = new Map();
-      return { get: async (k) => m.get(k), set: async (k, v) => void m.set(k, v) };
-    })(),
-    taskType: true,
-    addComment: async (key, parts) => {
-      const c = { id: String(comments.length + 1), key, text: parts.map((p) => p.join('')).join('\n') };
-      comments.push(c);
-      return { id: c.id };
-    },
-    getComment: async (key, id) => comments.find((c) => c.id === id),
-    async hasTaskType() {
-      return this.taskType;
-    },
-    createTask: async (t) => {
-      tasks.push({ ...t, key: `PROV-${50 + tasks.length}`, links: [] });
-      return tasks.at(-1).key;
-    },
-    ensureLink: async (from, to) => {
-      const t = tasks.find((x) => x.key === to);
-      if (!t.links.some((l) => l.key === from)) t.links.push({ key: from });
-    },
-    getIssue: async (key) => {
-      const t = tasks.find((x) => x.key === key);
-      return { key, summary: t?.summary, status: 'To Do', links: t?.links ?? [] };
-    },
-  };
-}
+const graph = { 'PROV-1': { summary: 'Pump stops insulin when the tube is blocked', riskControls: [{ key: 'PROV-2', summary: 'rc', riskClass: 'C', tests: ['PROV-3'] }] } };
+const fakeDeps = () => makeFakes({ history, config, graph });
 
 const ctx = (callId = 'c1') => {
   const cited = [];
