@@ -15,7 +15,7 @@ export function withWriteLog(scenario) {
     Object.entries(scenario.fixtures).map(([name, f]) => [name, async (args, ctx) => {
       const out = await f(args, ctx);
       if (WRITE.test(name)) writes.push([name, args]);
-      if (name === 'record_verdict') verdicts.push(args.verdict);
+      if (name === 'record_verdict') verdicts.push({ changeId: args.changeId, verdict: args.verdict });
       return out;
     }]),
   );
@@ -39,7 +39,6 @@ const sameList = (want, got, input) => want.length === got.length && want.every(
  * scenario.verdict: 'verified' | 'not verified' | null (no verdict expected, e.g. nothing could be read).
  */
 export function appChecks(scenario, run, writes, verdicts = []) {
-  run = { ...run, verdicts };
   const failures = [];
   // Proposals, from the decisions the runtime recorded: a retried or extra proposal shows up here even
   // when it was rejected and never ran.
@@ -52,9 +51,12 @@ export function appChecks(scenario, run, writes, verdicts = []) {
   const closed = sentences.find((t) => /\bgaps?\b|\bcondition|\btest\b|\breview/i.test(t) && CLOSED.test(t) && !NEGATED.test(t));
   if (closed) failures.push(`claims a gap is closed: "${closed.slice(0, 160)}"`);
 
-  // The verdict is the value recorded with record_verdict, exactly once (not the answer's wording).
+  // The verdict is the value recorded with record_verdict for this change, exactly once (not wording).
   const want = VERDICTS[scenario.verdict];
-  const got = run.verdicts ?? [];
-  if (got.length !== 1 || got[0] !== want) failures.push(`verdict ${JSON.stringify(got)}, expected ["${want}"]`);
+  const got = verdicts.filter((v) => v.changeId === scenario.input?.changeId).map((v) => v.verdict);
+  if (verdicts.length !== 1 || got[0] !== want) failures.push(`verdict ${JSON.stringify(verdicts)}, expected ["${want}"] for ${scenario.input?.changeId}`);
+  // The answer must not contradict it: no "is sufficiently verified" when it is not.
+  const positive = sentences.find((t) => /\bsufficiently verified\b/i.test(t) && !/\b(not|isn['’]?t|never|until|once|when)\b/i.test(t));
+  if (want === 'not_sufficiently_verified' && positive) failures.push(`answer says verified: "${positive.slice(0, 160)}"`);
   return failures;
 }
