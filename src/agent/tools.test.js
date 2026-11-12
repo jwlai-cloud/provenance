@@ -112,3 +112,12 @@ test('adfText keeps the words of a comment', async () => {
   const body = { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'A [document] with: content, text' }] }] };
   assert.equal(adfText(body), 'A [document] with: content, text\n');
 });
+
+test('a non-Jira project key from the model falls back to the run project', async () => {
+  let asked;
+  const d = fakeDeps();
+  const load = d.loadProject;
+  d.loadProject = async (k) => ((asked = k), load(k));
+  await makeTools(d).get_change.run({ changeId: 'PR-118', projectKey: 'demo-ws/pump-firmware' }, { ...ctx(), input: { projectKey: 'PROV' } });
+  assert.equal(asked, 'PROV');
+});

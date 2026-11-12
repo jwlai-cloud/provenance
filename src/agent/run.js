@@ -10,12 +10,16 @@ import { asUser, route, jira } from '../atlassian.js';
 import { deps } from './deps.js';
 import { evidenceAgentConfig, goalFor, runsToStart } from './evidence.js';
 
-// QA/RA approval = may administer the run's Jira project. Called from resolvers, as that user.
+// QA/RA approval = may administer the run's Jira project (or Jira). Called from resolvers, as that user.
 async function canApprove({ run }) {
   try {
-    const res = await jira(asUser(), route`/rest/api/3/mypermissions?projectKey=${run.input.projectKey}&permissions=ADMINISTER_PROJECTS`);
-    return !!res?.permissions?.ADMINISTER_PROJECTS?.havePermission;
-  } catch {
+    // Project admins, and Jira admins (the default permission scheme does not make them project admins).
+    const res = await jira(asUser(), route`/rest/api/3/mypermissions?projectKey=${run.input.projectKey}&permissions=ADMINISTER_PROJECTS,ADMINISTER`);
+    const ok = !!(res?.permissions?.ADMINISTER_PROJECTS?.havePermission || res?.permissions?.ADMINISTER?.havePermission);
+    if (!ok) console.warn(`evidence approve refused: not a project or Jira admin for ${run.input.projectKey}`);
+    return ok;
+  } catch (e) {
+    console.warn(`evidence approve refused: permission check failed: ${e.message}`);
     return false;
   }
 }

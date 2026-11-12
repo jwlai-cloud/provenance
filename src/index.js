@@ -65,7 +65,8 @@ resolver.define('getPanel', async ({ context }) => {
   if (![TYPES.requirement, TYPES.riskControl].includes(issue.type)) return { kind: 'other', issue };
   const t = await trace(key, { history, config });
   const records = issue.type === TYPES.requirement ? await recordStatus(config).catch(() => []) : [];
-  return { kind: 'trace', ...t, records, isDemo, demoFix: isDemo ? DEMO_FIX_APPROVAL.changeId : null };
+  const evidence = issue.type === TYPES.requirement ? await evidenceView(key).catch((e) => (console.warn(`evidence view ${key}: ${e.message}`), null)) : null;
+  return { kind: 'trace', ...t, records, isDemo, demoFix: isDemo ? DEMO_FIX_APPROVAL.changeId : null, evidence };
 });
 
 // ---------- Evidence agent ----------

@@ -30,7 +30,13 @@ const changeIdOf = (s) => {
   if (!/^[A-Za-z0-9][\w./-]{0,120}$/.test(id)) throw new Error(`Not a change ID: ${id.slice(0, 40)}`);
   return id;
 };
-const projectOf = (projectKey, key) => up(projectKey) || (key ? key.split('-')[0] : DEFAULT_PROJECT);
+// A model can pass a repository or other name as projectKey; only a real Jira project key counts,
+// else the work item's prefix, the run's project, or the demo project.
+const projectOf = (projectKey, key, ctx) => {
+  const p = up(projectKey);
+  if (/^[A-Z][A-Z0-9]{1,9}$/.test(p)) return p;
+  return key ? key.split('-')[0] : up(ctx?.input?.projectKey) || DEFAULT_PROJECT;
+};
 // Writes remember their result under ctx.idempotencyKey, so a retried step returns it instead of writing again.
 async function once(deps, ctx, write) {
   const seen = await deps.memo.get(ctx.idempotencyKey);
@@ -111,7 +117,7 @@ export function makeTools(deps) {
       projectKey: str('Jira project key; defaults to PROV'),
     }),
     async run(args, ctx) {
-      const { history } = await deps.loadProject(projectOf(args.projectKey));
+      const { history } = await deps.loadProject(projectOf(args.projectKey, null, ctx));
       const want = (v) => String(v ?? '').trim().toLowerCase();
       const [lbl, comp, rel] = [want(args.label), want(args.component), want(args.release)];
       const changes = deps
@@ -140,7 +146,7 @@ export function makeTools(deps) {
     schema: obj({ changeId: str('Change ID, e.g. PR-112'), projectKey: str('Jira project key; defaults to PROV') }, ['changeId']),
     async run({ changeId, projectKey }, ctx) {
       const id = changeIdOf(changeId);
-      const { history } = await deps.loadProject(projectOf(projectKey));
+      const { history } = await deps.loadProject(projectOf(projectKey, null, ctx));
       const c = history.changes.find((x) => x.id === id);
       if (!c) throw new Error(`No change ${changeId} in the project history.`);
       const { label, source } = labelChange(c, history.agentSessions);

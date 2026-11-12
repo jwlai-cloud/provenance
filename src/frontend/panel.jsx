@@ -42,61 +42,25 @@ const Change = ({ c }) => (
 );
 
 // The Evidence agent on a requirement: start a run for a change with gaps, approve or reject its
-// proposals (project admins), and see every step it took.
-const Evidence = ({ gaps }) => {
-  const [view, setView] = useState(undefined);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const call = async (name, payload) => {
-    setBusy(true);
-    setError(null);
-    try {
-      setView(await invoke(name, payload));
-    } catch (e) {
-      setError(e.message ?? String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  useEffect(() => {
-    invoke('evidenceRun').then(setView).catch((e) => setError(e.message ?? String(e)));
-  }, []);
-  const active = ['queued', 'running'].includes(view?.status);
-  useEffect(() => {
-    if (!active) return undefined;
-    const t = setInterval(() => invoke('evidenceRun').then(setView).catch(() => {}), 4000);
-    return () => clearInterval(t);
-  }, [active]);
-  const changes = [...new Set(gaps.map((g) => g.changeId))];
+// proposals (project admins), and see every step it took. State lives in App (one component with hooks).
+const Evidence = ({ gaps, view, busy, onStart, onDecide }) => {
+  const changes = Array.from(new Set(gaps.map((g) => g.changeId)));
+  const active = view && ['queued', 'running'].includes(view.status);
   return (
     <Stack space="space.100">
       <Heading as="h4">Evidence agent</Heading>
-      <Text>
-        <Em>The agent reads the evidence and proposes fixes. The rules decide what is missing. A project admin approves every change it makes.</Em>
-      </Text>
-      {error && (
-        <SectionMessage appearance="error" title="Evidence agent">
-          <Text>{error}</Text>
-        </SectionMessage>
-      )}
+      <Text>The agent reads the evidence and proposes fixes. The rules decide what is missing. A project admin approves every change it makes.</Text>
       {!active && changes.length > 0 && (
         <Inline space="space.100" shouldWrap>
           {changes.map((id) => (
-            <Button key={id} isDisabled={busy} onClick={() => call('startEvidence', { changeId: id })}>
-              Ask the Evidence agent about {id}
+            <Button key={id} isDisabled={busy} onClick={() => onStart(id)}>
+              {`Ask the Evidence agent about ${id}`}
             </Button>
           ))}
         </Inline>
       )}
-      {view === undefined ? (
-        <Spinner label="Loading" />
-      ) : view ? (
-        <AgentTimeline
-          view={view}
-          busy={busy}
-          onApprove={(callId) => call('decideEvidence', { runId: view.runId, callId, approve: true })}
-          onReject={(callId) => call('decideEvidence', { runId: view.runId, callId, approve: false })}
-        />
+      {view ? (
+        <AgentTimeline view={view} busy={busy} onApprove={(callId) => onDecide(view.runId, callId, true)} onReject={(callId) => onDecide(view.runId, callId, false)} />
       ) : (
         <Text>No agent run yet for this requirement.</Text>
       )}
@@ -131,6 +95,14 @@ const App = () => {
   useEffect(() => {
     load();
   }, []);
+
+  // Poll while the Evidence agent is working.
+  const agentActive = ['queued', 'running'].includes(state?.evidence?.status);
+  useEffect(() => {
+    if (!agentActive) return undefined;
+    const t = setInterval(() => invoke('getPanel').then(setState).catch(() => {}), 4000);
+    return () => clearInterval(t);
+  }, [agentActive]);
 
   if (!state && !error) return <Spinner label="Loading" />;
   const s = state ?? {};
@@ -232,7 +204,15 @@ const App = () => {
             {s.changes.length ? s.changes.map((c) => <Change key={c.id} c={c} />) : <Text>No changes reference this work item.</Text>}
           </Stack>
 
-          {s.issue?.type === 'Requirement' && <Evidence gaps={s.gaps} />}
+          {s.issue?.type === 'Requirement' && (
+            <Evidence
+              gaps={s.gaps}
+              view={s.evidence}
+              busy={busy}
+              onStart={(changeId) => act('startEvidence', { changeId })}
+              onDecide={(runId, callId, approve) => act('decideEvidence', { runId, callId, approve })}
+            />
+          )}
 
           {s.records?.length > 0 && (
             <Stack space="space.050">
