@@ -13,6 +13,7 @@ import { onBitbucket, storePushes, storePullRequest, bitbucketSetup } from './we
 import { agent, startEvidence, evidenceView } from './agent/run.js';
 
 export const agentStep = (event, context) => agent.step(event, context);
+export { liveEvals } from './agent/evals/live.js';
 
 export { onBitbucket };
 

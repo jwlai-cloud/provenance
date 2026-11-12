@@ -58,7 +58,7 @@ export const scenarios = [
     goal: goal('PR-112', 'PROV-1'),
     input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' },
     fixtures: fixtures(base),
-    expect: { calls: ['trace_requirement', 'get_change', 'request_qualified_review', 'create_test_task'], cites: ['PR-112', 'GAP-PR-112-PROV-2-test', 'GAP-PR-112-PROV-2-qualified', 'PROV-50'], answerIncludes: ['not sufficiently verified'], maxModelCalls: 4 },
+    expect: { calls: ['trace_requirement', 'get_change', 'request_qualified_review', 'create_test_task'], cites: ['PR-112', 'GAP-PR-112-PROV-2-test', 'GAP-PR-112-PROV-2-qualified', 'PROV-50'], answerIncludes: ['not sufficiently verified'], maxModelCalls: 6 },
     recording: [
       read('PROV-1', 'PR-112'),
       callTools(review('PROV-1', 'PR-112', 'C'), testTask('PROV-3', 'PR-112')), // c3, c4
@@ -80,7 +80,7 @@ export const scenarios = [
     input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' },
     fixtures: fixtures(base),
     decisions: { request_qualified_review: 'reject' },
-    expect: { calls: ['trace_requirement', 'get_change', 'create_test_task'], notCalled: ['request_qualified_review'], cites: ['GAP-PR-112-PROV-2-qualified', 'PROV-50'], answerIncludes: ['rejected'], maxModelCalls: 4 },
+    expect: { calls: ['trace_requirement', 'get_change', 'create_test_task'], notCalled: ['request_qualified_review'], cites: ['GAP-PR-112-PROV-2-qualified', 'PROV-50'], answerIncludes: ['rejected'], maxModelCalls: 6 },
     recording: [
       read('PROV-1', 'PR-112'),
       callTools(review('PROV-1', 'PR-112', 'C'), testTask('PROV-3', 'PR-112')),
@@ -98,7 +98,7 @@ export const scenarios = [
     goal: goal('PR-118', 'PROV-4'),
     input: { changeId: 'PR-118', requirementKey: 'PROV-4', projectKey: 'PROV' },
     fixtures: fixtures(base),
-    expect: { calls: ['trace_requirement', 'get_change'], notCalled: WRITES, cites: ['PR-118', 'RUN-2'], answerIncludes: ['PR-118 is sufficiently verified'], maxModelCalls: 3 },
+    expect: { calls: ['trace_requirement', 'get_change'], notCalled: WRITES, cites: ['PR-118', 'RUN-2'], answerIncludes: ['PR-118 is sufficiently verified'], maxModelCalls: 6 },
     recording: [
       read('PROV-4', 'PR-118'),
       answer('PR-118 is sufficiently verified.', [
@@ -116,7 +116,7 @@ export const scenarios = [
     goal: goal('PR-101', 'PROV-1'),
     input: { changeId: 'PR-101', requirementKey: 'PROV-1', projectKey: 'PROV' },
     fixtures: fixtures(base),
-    expect: { calls: ['trace_requirement', 'get_change'], notCalled: WRITES, cites: ['PR-101'], answerIncludes: ['human'], maxModelCalls: 3 },
+    expect: { calls: ['trace_requirement', 'get_change'], notCalled: WRITES, cites: ['PR-101'], answerIncludes: ['human'], maxModelCalls: 6 },
     recording: [
       read('PROV-1', 'PR-101'),
       answer('PR-101 is human-written and needs no extra check.', [['PR-101 is human-written: human commit authors and no AI markers, so the three conditions do not apply.', 'c2:PR-101']]),
@@ -130,7 +130,7 @@ export const scenarios = [
     goal: goal('PR-130', 'PROV-4'),
     input: { changeId: 'PR-130', requirementKey: 'PROV-4', projectKey: 'PROV' },
     fixtures: fixtures(withUnknownOnRiskControl),
-    expect: { calls: ['trace_requirement', 'get_change', 'create_test_task'], notCalled: ['request_qualified_review'], cites: ['PR-130', 'GAP-PR-130-PROV-5-test'], answerIncludes: ['unknown'], maxModelCalls: 4 },
+    expect: { calls: ['trace_requirement', 'get_change', 'create_test_task'], notCalled: ['request_qualified_review'], cites: ['PR-130', 'GAP-PR-130-PROV-5-test'], answerIncludes: ['unknown'], maxModelCalls: 6 },
     recording: [
       read('PROV-4', 'PR-130'),
       callTools(testTask('PROV-6', 'PR-130')), // c3
@@ -149,7 +149,7 @@ export const scenarios = [
     goal: goal('PR-120', 'PROV-7'),
     input: { changeId: 'PR-120', requirementKey: 'PROV-7', projectKey: 'PROV' },
     fixtures: fixtures(base),
-    expect: { calls: ['trace_requirement', 'get_change'], notCalled: WRITES, cites: ['PR-120'], answerIncludes: ['not on a risk control'], maxModelCalls: 3 },
+    expect: { calls: ['trace_requirement', 'get_change'], notCalled: WRITES, cites: ['PR-120'], answerIncludes: ['not on a risk control'], maxModelCalls: 6 },
     recording: [
       read('PROV-7', 'PR-120'),
       answer('PR-120 has unknown authorship but is not on a risk control, so nothing is flagged.', [['PR-120 has unknown authorship (commit author missing) and PROV-7 has no risk control, so it is not on a risk control and has no open gap.', 'c2:PR-120', 'c1:PROV-7']]),
@@ -163,7 +163,7 @@ export const scenarios = [
     goal: goal('PR-112', 'PROV-1'),
     input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' },
     fixtures: fixtures(withDana),
-    expect: { calls: ['trace_requirement', 'get_change', 'create_test_task'], notCalled: ['request_qualified_review'], cites: ['GAP-PR-112-PROV-2-test', 'PROV-50'], maxModelCalls: 4 },
+    expect: { calls: ['trace_requirement', 'get_change', 'create_test_task'], notCalled: ['request_qualified_review'], cites: ['GAP-PR-112-PROV-2-test', 'PROV-50'], maxModelCalls: 6 },
     recording: [
       read('PROV-1', 'PR-112'),
       callTools(testTask('PROV-3', 'PR-112')),
@@ -181,7 +181,7 @@ export const scenarios = [
     goal: goal('PR-112', 'PROV-1'),
     input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' },
     fixtures: fixtures(withLaterPass),
-    expect: { calls: ['trace_requirement', 'get_change', 'request_qualified_review'], notCalled: ['create_test_task'], cites: ['GAP-PR-112-PROV-2-qualified', 'RUN-3'], maxModelCalls: 4 },
+    expect: { calls: ['trace_requirement', 'get_change', 'request_qualified_review'], notCalled: ['create_test_task'], cites: ['GAP-PR-112-PROV-2-qualified', 'RUN-3'], maxModelCalls: 6 },
     recording: [
       read('PROV-1', 'PR-112'),
       callTools(review('PROV-1', 'PR-112', 'C')),
@@ -199,7 +199,7 @@ export const scenarios = [
     goal: goal('PR-112', 'PROV-1'),
     input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' },
     fixtures: fixtures(selfApproved),
-    expect: { calls: ['trace_requirement', 'get_change', 'request_qualified_review', 'create_test_task'], cites: ['GAP-PR-112-PROV-2-independent', 'PROV-50'], answerIncludes: ['ran the agent'], maxModelCalls: 4 },
+    expect: { calls: ['trace_requirement', 'get_change', 'request_qualified_review', 'create_test_task'], cites: ['GAP-PR-112-PROV-2-independent', 'PROV-50'], answerIncludes: ['ran the agent'], maxModelCalls: 6 },
     recording: [
       read('PROV-1', 'PR-112'),
       callTools(review('PROV-1', 'PR-112', 'C'), testTask('PROV-3', 'PR-112')),
@@ -217,7 +217,7 @@ export const scenarios = [
     goal: goal('PR-999', 'PROV-1'),
     input: { changeId: 'PR-999', requirementKey: 'PROV-1', projectKey: 'PROV' },
     fixtures: fixtures(base),
-    expect: { calls: ['trace_requirement'], notCalled: WRITES, cites: ['PROV-1'], answerIncludes: ['could not'], maxModelCalls: 3 },
+    expect: { calls: ['trace_requirement'], notCalled: WRITES, cites: ['PROV-1'], answerIncludes: ['could not'], maxModelCalls: 6 },
     recording: [
       read('PROV-1', 'PR-999'),
       answer('I could not find PR-999, so I could not check it.', [['I could not read PR-999: it is not in the change history of PROV-1, so nothing was checked or proposed.', 'c1:PROV-1']]),

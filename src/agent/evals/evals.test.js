@@ -34,14 +34,23 @@ test('the rule returns exactly the expected gaps in each scenario (nothing extra
   }
 });
 
-test('write tools are called with exactly the expected arguments, approved or not', async () => {
+test('app checks pass on every recording: exact proposals, nothing claimed closed', async () => {
+  const { withWriteLog, appChecks } = await import('./checks.js');
   for (const sc of scenarios) {
-    const seen = [];
-    const fx = Object.fromEntries(Object.entries(sc.fixtures).map(([n, f]) => [n, (args, ctx) => (n.startsWith('request_') || n.startsWith('create_') ? seen.push([n, args]) : 0, f(args, ctx))]));
-    await runEvals(config, [{ ...sc, fixtures: fx }]);
-    const approved = sc.writes.filter(([n]) => sc.decisions?.[n] !== 'reject');
-    assert.deepEqual(seen, approved, sc.name);
+    const { scenario, writes } = withWriteLog(sc);
+    const { results } = await runEvals(config, [scenario]);
+    assert.deepEqual(appChecks(sc, results[0].run, writes), [], sc.name);
   }
+});
+
+test('app checks catch a wrong proposal and a claim that a gap is closed', async () => {
+  const { appChecks } = await import('./checks.js');
+  const sc = scenarios[0];
+  const run = { answer: { summary: 'Done.', claims: [{ text: 'The test task closes the test gap.' }] } };
+  const wrong = [['request_qualified_review', { requirementKey: 'PROV-1', changeId: 'PR-112', riskClass: 'A' }], sc.writes[1]];
+  const f = appChecks(sc, run, wrong);
+  assert.equal(f.length, 2);
+  assert.match(f[1], /claims a gap is closed/);
 });
 
 test('scenarios give the same result when run twice in one process', async () => {

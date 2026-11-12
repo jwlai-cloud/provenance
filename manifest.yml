@@ -182,6 +182,23 @@ modules:
             statusCode: 500
             contentType: text/plain
             body: Could not queue the event
+    - key: live-evals
+      function: live-evals-run
+      response:
+        type: static
+        outputs:
+          - key: pass
+            statusCode: 200
+            contentType: application/json
+            body: '{"pass":true}'
+          - key: fail
+            statusCode: 200
+            contentType: application/json
+            body: '{"pass":false}'
+          - key: end
+            statusCode: 404
+            contentType: application/json
+            body: '{"end":true}'
   consumer:
     - key: agent-steps-consumer
       queue: agent-steps
@@ -198,6 +215,8 @@ modules:
     - key: agent-step
       handler: index.agentStep
       timeoutSeconds: 300
+    - key: live-evals-run
+      handler: index.liveEvals
     - key: validate-verified
       handler: index.validateVerified
     - key: action-trace
