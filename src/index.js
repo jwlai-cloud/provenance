@@ -9,6 +9,9 @@ import { evidenceRows, writeNarrative, answerQuestion, recordBody, ensureSpace, 
 import { DEMO_FIX_APPROVAL } from './lib/sample.js';
 import { makeTools } from './agent/tools.js';
 import { deps } from './agent/deps.js';
+import { onBitbucket, storePushes, storePullRequest, bitbucketSetup } from './webhook.js';
+
+export { onBitbucket };
 
 const tools = makeTools(deps);
 
@@ -127,6 +130,8 @@ resolver.define('getProject', async ({ payload }) => {
   };
 });
 
+resolver.define('bitbucketSetup', ({ payload }) => bitbucketSetup({ projectKey: projectOf(payload), repo: payload?.repo, rotate: payload?.rotate === true }));
+
 resolver.define('saveReviewerGroups', async ({ payload }) => {
   const projectKey = projectOf(payload);
   const { config } = await loadProject(projectKey);
@@ -196,6 +201,8 @@ export const handler = resolver.getDefinitions();
 
 export async function runJob(event) {
   const body = event.body ?? {};
+  if (body.type === 'bitbucket-push') return storePushes(body);
+  if (body.type === 'bitbucket-pr') return storePullRequest(body);
   if (body.type !== 'narrative') return console.warn(`unknown job type: ${body.type}`);
   try {
     const narrative = await writeNarrative(body.rows, body.release);

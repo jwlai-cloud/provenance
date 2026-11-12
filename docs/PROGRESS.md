@@ -51,3 +51,10 @@
 - The Rovo actions now run the read tools (`get_change` and `latest_test_runs` are new actions). 33 tests pass. Deployed.
 - Not done: the runtime is not vendored yet, so no agent loop runs the tools; `request_qualified_review` can't request on the Bitbucket PR itself (ADR 0006); the PR diff is not available, so the safety-relevance judgement (#21) has no input yet.
 - Not checked on the site: the Browser pane for this session is not signed in.
+
+## 2026-11-12 — session 3 (Bitbucket webhook, #5)
+- User chose ADR 0006 option 1: webhooks. Built `src/webhook.js` (static web trigger, signature check, queue jobs, admin setup) and `src/lib/webhook.js` (pure, 8 tests including Bitbucket's published signature test vector). 45 tests pass.
+- Checked on the deployed trigger: unsigned and wrongly signed POSTs get 401, and a GET gets 400. The static trigger keeps "Runs on Atlassian" (a dynamic one lost it in `forge lint`).
+- Not checked: a real Bitbucket delivery, a signed post with the app's own secret (the secret is created from the setup screen, which needs the site sign-in in this session's pane), or the setup screen itself.
+- Still needed from the user: a Bitbucket workspace and test repo with admin access.
+- After the security review of PR 27: per-repository secrets, a repository-to-project allowlist, event key checked against the body, replay drop, one Bitbucket job at a time, slim stored commits with a size guard, hashed storage keys. 50 tests pass. Deployed and re-checked by curl.
