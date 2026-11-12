@@ -147,6 +147,7 @@ test('re-running demo data keeps the fix the user made (issue #19)', async () =>
 test('history source names Bitbucket repositories when their changes are present', async () => {
   const { historySource } = await import('../data.js');
   assert.equal(historySource({ keyOf: {}, changes: [{ id: 'PR-1' }] }), 'Bundled sample history (demo data)');
+  assert.equal(historySource({ changes: [{ id: 'PR-1' }] }), null);
   assert.equal(historySource({ keyOf: {}, changes: [{ id: 'PR-1' }, { id: 'acme/pump-PR-1', origin: 'bitbucket' }] }), 'Bundled sample history (demo data) and Bitbucket acme/pump');
   assert.equal(historySource({ changes: [{ id: 'acme/pump-PR-7', origin: 'bitbucket' }, { id: 'acme/pump-PR-8', origin: 'bitbucket' }] }), 'Bitbucket acme/pump');
   assert.equal(historySource({ changes: [] }), null);

@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
 // Reads the trace graph from Jira and the change history from project properties,
 // then runs the pure rules. Used by the panel, the validator, the Rovo actions and the record.
+import { createHash } from 'node:crypto';
 import { asApp, route, jira, getProjectProperty, setProjectProperty, addComment } from './atlassian.js';
 import { evaluate, label, coverage, latestRun } from './lib/provenance.js';
 
@@ -126,7 +126,7 @@ export async function projectSummary(projectKey) {
 // What the change history comes from, from the data itself: sample data, Bitbucket repositories or both.
 export function historySource(history) {
   const parts = [];
-  if (history.keyOf || (history.changes ?? []).some((c) => !c.origin)) parts.push('bundled sample history (demo data)');
+  if (history.keyOf) parts.push('bundled sample history (demo data)');
   const repos = [...new Set((history.changes ?? []).filter((c) => c.origin === 'bitbucket').map((c) => c.id.replace(/-PR-\d+$/, '')))];
   if (repos.length) parts.push(`Bitbucket ${repos.join(', ')}`);
   return parts.length ? parts.join(' and ').replace(/^./, (c) => c.toUpperCase()) : null;

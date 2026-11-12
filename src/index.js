@@ -204,7 +204,7 @@ resolver.define('generateRecord', async ({ payload }) => {
 // Job IDs are UUIDs we created; anything else never reaches a storage key.
 const jobIdOf = (v) => {
   const id = String(v ?? '');
-  if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('Unknown job.');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) throw new Error('Unknown job.');
   return id;
 };
 
