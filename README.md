@@ -10,7 +10,7 @@ Provenance labels every code change linked to a requirement as human, AI-assiste
 
 You need a Jira and Confluence Cloud site where you are a site admin, with Rovo turned on for step 7. Use a test site: the demo adds site-wide items (see step 2).
 
-1. **Install** the app on Jira and on Confluence, from the sharing link given on our Devpost entry.
+1. **Install** the app on Jira from the sharing link given on our Devpost entry, then connect it to Confluence when asked. It is one installation that works in both.
 2. **Load demo data.** In Jira, open **Apps → Provenance** and click **Load demo data**. It creates:
    - project **PROV**, a small insulin pump, with Requirement, Risk Control and Test work items;
    - a Requirement workflow whose "Mark verified" transition is guarded by Provenance;

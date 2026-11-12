@@ -255,4 +255,10 @@ permissions:
 app:
   runtime:
     name: nodejs22.x
+  # One installation shared by Jira (required) and Confluence (optional): Rovo lists Audit Prep once (ADR 0007).
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
   id: ari:cloud:ecosystem::app/eeb2b2b5-bf98-4f43-b0a3-96b6fd2806ab

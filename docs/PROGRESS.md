@@ -94,3 +94,9 @@
 - Small issues seen: the gap comment was posted on pullrequest:created, so it says "Change not merged yet" for the test gap; it is not re-posted after the merge because the gap ID is the same. The history source line still says "Bundled sample history" when Bitbucket changes are present.
 - Follow-up: a gap whose wording changes is reported again ("a verification gap changed", with "Now:"), so the comment after a merge no longer says "Change not merged yet"; the history source line is computed from the data (sample, Bitbucket repositories or both); job IDs are checked before they reach a storage key.
 - Checked on the site with signed test events (demo-ws/pump-firmware PR 8 on PROV-5, created then merged): the Evidence agent started by itself on `pullrequest:created` and is waiting for approval; after the merge PROV-4 got "a verification gap changed" with the updated test-gap line; the Provenance page source line reads "Bundled sample history (demo data) and Bitbucket demo-ws/pump-firmware, one-atlas-vzzq/pump-firmware". Auto-start from a real Bitbucket merge is still to be seen.
+
+## 2026-11-12 — one installation (ADR 0007, #34)
+- Audit Prep was listed twice in Rovo (one per product install). Reinstalled with `app.compatibility` (Jira required, Confluence optional): one installation, Audit Prep listed once (checked in the Rovo picker), and it answers the auditor question.
+- Re-ran Load demo data on the new install: demo state kept (it is in Jira project properties). Forge-storage state is gone (webhook secrets, agent run history). The Bitbucket webhook needs the new URL and the new secret.
+- Rovo prompt: never build a URL; changes without a link are cited as plain text (the model had made up Jira links for change IDs).
+- Dev-site only: the signed curl test PRs from the made-up repo demo-ws/pump-firmware still show "Can't find link" in Rovo answers. A judge's install never has them.
