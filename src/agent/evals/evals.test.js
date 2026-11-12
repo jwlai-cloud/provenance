@@ -54,6 +54,10 @@ test('app checks catch wrong or retried proposals, a closed claim and a wrong ve
   assert.match(appChecks(sc, retried, [sc.writes[1]])[0], /proposed/);
   const closed = { ...good, answer: say('PR-112 is not sufficiently verified.', 'The test task closes the test gap.') };
   assert.match(appChecks(sc, closed, [sc.writes[1]]).join(), /claims a gap is closed/);
+  const withRequirement = [sc.writes[1][0], { ...sc.writes[1][1], requirementKey: 'PROV-1' }];
+  assert.deepEqual(appChecks(sc, { ...good, approvals: decided(sc.writes[0], withRequirement) }, [withRequirement]), []);
+  const otherRequirement = [sc.writes[1][0], { ...sc.writes[1][1], requirementKey: 'PROV-4' }];
+  assert.match(appChecks(sc, { ...good, approvals: decided(sc.writes[0], otherRequirement) }, [otherRequirement])[0], /proposed/);
   const wrongVerdict = { ...good, answer: say('PR-112 is sufficiently verified.') };
   assert.match(appChecks(sc, wrongVerdict, [sc.writes[1]]).join(), /not sufficiently verified/);
 });

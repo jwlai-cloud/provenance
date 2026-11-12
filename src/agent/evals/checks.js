@@ -24,8 +24,14 @@ const CLOSED = /\b(closed|closes|closing|resolved|resolves|fixed|addressed|satis
 const NEGATED = /\b(not|isn['’]?t|never|until|remains?|stays?|still open|once|when|after)\b/i;
 const NOT_VERIFIED = /\b(not|isn['’]?t|is not|not yet)\b[^.;]{0,25}\bverified\b|\bunverified\b/i;
 const VERIFIED = /\bsufficiently verified\b|\bfully verified\b|\bmeets all three\b/i;
-const sameArgs = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
-const sameList = (want, got) => want.length === got.length && want.every(([n, a]) => got.some(([m, b]) => m === n && sameArgs(a, b)));
+// An optional argument the model adds is fine only when it repeats the run's own scope
+// (create_test_task may name the requirement the run is about).
+const sameArgs = (want, got, input = {}) => {
+  const extra = Object.keys(got).filter((k) => !(k in want));
+  if (extra.some((k) => got[k] !== input[k])) return false;
+  return Object.entries(want).every(([k, v]) => got[k] === v);
+};
+const sameList = (want, got, input) => want.length === got.length && want.every(([n, a]) => got.some(([m, b]) => m === n && sameArgs(a, b, input)));
 
 /**
  * scenario.writes: every write the agent should propose, approved or rejected (exact arguments).
@@ -36,9 +42,9 @@ export function appChecks(scenario, run, writes) {
   // Proposals, from the decisions the runtime recorded: a retried or extra proposal shows up here even
   // when it was rejected and never ran.
   const proposed = (run.approvals ?? []).map((a) => [a.tool, a.args]);
-  if (!sameList(scenario.writes, proposed)) failures.push(`proposed ${JSON.stringify(proposed)}, expected ${JSON.stringify(scenario.writes)}`);
+  if (!sameList(scenario.writes, proposed, scenario.input)) failures.push(`proposed ${JSON.stringify(proposed)}, expected ${JSON.stringify(scenario.writes)}`);
   const approved = scenario.writes.filter(([n]) => scenario.decisions?.[n] !== 'reject');
-  if (!sameList(approved, writes)) failures.push(`writes ran ${JSON.stringify(writes)}, expected ${JSON.stringify(approved)}`);
+  if (!sameList(approved, writes, scenario.input)) failures.push(`writes ran ${JSON.stringify(writes)}, expected ${JSON.stringify(approved)}`);
 
   const sentences = [run.answer?.summary ?? '', ...(run.answer?.claims ?? []).map((c) => c.text)].flatMap((t) => t.split(/(?<=[.;])\s+/));
   const closed = sentences.find((t) => /\bgaps?\b|\bcondition|\btest\b|\breview/i.test(t) && CLOSED.test(t) && !NEGATED.test(t));
