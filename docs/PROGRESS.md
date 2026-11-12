@@ -31,8 +31,9 @@
 1. Sign in on the pane, run Load demo data, fix whatever the workflow/scheme calls reject.
 2. Walk the done list: flagged PR-112, blocked "Verified", fix, Auditor question, record + freeze.
 
-### Requests outside this folder
-- Add `apps/provenance` to root `package.json` workspaces. It resolves deps from the root `node_modules` today (DDG's hoisted ones), which works for deploy but is fragile.
-
 ### Open questions
 - QA/RA advisor still to confirm the premise.
+
+## 2026-11-12 — session 2 (own repo)
+- App moved to its own repo (shared ADR 0007). `forge deploy` from the standalone clone with `vendor/llm` works (version 2.1.0). 14 tests pass.
+- README with judge steps (#4). Not yet walked on a site: blocked on the dev-site sign-in (#1).
