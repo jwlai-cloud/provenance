@@ -116,7 +116,7 @@ export function makeTools(deps) {
             ...g,
             cite: ctx.cite(g.id),
             change: ch && {
-              id: ch.id, title: ch.title, label: ch.label, source: ch.source, url: ch.url, author: ch.author, mergedAt: ch.mergedAt, release: ch.release,
+              id: ch.id, title: ch.title, label: ch.label, source: ch.source, url: ch.url ?? undefined, author: ch.author, mergedAt: ch.mergedAt, release: ch.release,
               cite: ctx.cite(ch.id),
               approvals: ch.approvals.map((a) => ({ ...a, cite: ctx.cite(a.id) })),
             },
@@ -149,7 +149,7 @@ export function makeTools(deps) {
             (!rel || want(c.release) === rel),
         )
         .map((c) => ({
-          id: c.id, cite: ctx.cite(c.id), title: trim(c.title, 120), url: c.url, release: c.release, component: c.component,
+          id: c.id, cite: ctx.cite(c.id), title: trim(c.title, 120), url: c.url ?? undefined, release: c.release, component: c.component,
           label: c.label, source: trim(c.source, 160), mergedAt: c.mergedAt, workItems: c.issueKeys,
           approvals: c.approvals.map((a) => ({ id: a.id, cite: ctx.cite(a.id), name: a.name, at: a.at })),
         }));
@@ -174,7 +174,7 @@ export function makeTools(deps) {
         id: c.id,
         cite: ctx.cite(c.id),
         title: c.title,
-        url: c.url,
+        url: c.url ?? undefined,
         release: c.release,
         component: c.component,
         workItems: (c.issueKeys ?? []).map((k) => ({ key: k, cite: ctx.cite(k) })),

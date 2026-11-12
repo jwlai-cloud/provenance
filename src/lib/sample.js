@@ -26,7 +26,7 @@ export const REVIEWER_GROUPS = {
   C: [PEOPLE.dana.email],
 };
 
-const repo = 'https://bitbucket.org/pump-demo/firmware';
+// Sample changes have no URL: they are not in a real repository, and a link would be broken.
 
 export const HISTORY = {
   source: 'Bundled sample history (demo data)',
@@ -34,7 +34,7 @@ export const HISTORY = {
     {
       id: 'PR-101',
       title: 'Add pressure check to the delivery loop',
-      url: `${repo}/pull-requests/101`,
+      url: null,
       release: '2.2',
       component: 'Alarms',
       issueKeys: ['RC_TUBE'],
@@ -46,7 +46,7 @@ export const HISTORY = {
     {
       id: 'PR-112',
       title: 'Faster blocked-tube detection',
-      url: `${repo}/pull-requests/112`,
+      url: null,
       release: '2.3',
       component: 'Alarms',
       issueKeys: ['RC_TUBE'],
@@ -65,7 +65,7 @@ export const HISTORY = {
     {
       id: 'PR-118',
       title: 'Low-battery alarm at 30 minutes',
-      url: `${repo}/pull-requests/118`,
+      url: null,
       release: '2.3',
       component: 'Alarms',
       issueKeys: ['RC_BATTERY'],
@@ -84,7 +84,7 @@ export const HISTORY = {
     {
       id: 'PR-120',
       title: 'History screen shows 30 doses',
-      url: `${repo}/pull-requests/120`,
+      url: null,
       release: '2.3',
       component: 'History screen',
       issueKeys: ['REQ_HISTORY'],
@@ -97,7 +97,7 @@ export const HISTORY = {
     {
       id: 'PR-121',
       title: 'Show dose times in the user time zone',
-      url: `${repo}/pull-requests/121`,
+      url: null,
       release: '2.3',
       component: 'History screen',
       issueKeys: ['REQ_HISTORY'],
@@ -162,7 +162,16 @@ export function mergeDemoHistory(existing, fresh) {
       ...existing,
       keyOf: fresh.keyOf,
       source: existing.source && existing.source !== fresh.source ? existing.source : fresh.source,
-      changes: add(old.changes, fresh.changes, (c) => c.id),
+      // Sample changes take the sample's current fields (approvals the user added are kept);
+      // changes from Bitbucket are left as they are.
+      changes: add(
+        old.changes.map((c) => {
+          const f = fresh.changes.find((x) => x.id === c.id);
+          return f && !c.origin ? { ...c, url: f.url, title: f.title } : c;
+        }),
+        fresh.changes,
+        (c) => c.id,
+      ),
       agentSessions: add(old.agentSessions, fresh.agentSessions, (x) => `${x.issueKey}@${x.at}`),
       // ponytail: test runs dedupe by ID. Sample runs are fixed at RUN-1 and RUN-2 and user runs
       // take the next free number, so they cannot collide unless the sample grows.
