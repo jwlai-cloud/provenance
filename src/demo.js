@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { asUser, route, jira, adf } from './atlassian.js';
 import { loadProject, saveHistory, saveConfig, syncGaps, searchKeys, TYPES } from './data.js';
-import { ISSUES, HISTORY, REVIEWER_GROUPS, withKeys } from './lib/sample.js';
+import { ISSUES, HISTORY, REVIEWER_GROUPS, withKeys, mergeDemoHistory } from './lib/sample.js';
 
 export const PROJECT_KEY = 'PROV';
 const PROJECT_NAME = 'Insulin Pump (Provenance demo)';
@@ -144,9 +144,11 @@ export async function demoIssues() {
 }
 
 // Step 3: import the bundled change history and reviewer groups, then check and comment.
+// Running it again keeps approvals, test runs and reviewer groups the user changed (issue #19).
 export async function demoHistory({ keyOf }) {
-  const { config } = await loadProject(PROJECT_KEY);
-  await saveHistory(PROJECT_KEY, { ...withKeys(HISTORY, keyOf), keyOf, importedAt: new Date().toISOString() });
-  await saveConfig(PROJECT_KEY, { ...config, reviewerGroups: REVIEWER_GROUPS, commented: [] });
-  return syncGaps(PROJECT_KEY);
+  const { history: existing, config } = await loadProject(PROJECT_KEY);
+  const { history, kept } = mergeDemoHistory(existing, { ...withKeys(HISTORY, keyOf), keyOf });
+  await saveHistory(PROJECT_KEY, { ...history, importedAt: new Date().toISOString() });
+  await saveConfig(PROJECT_KEY, kept ? config : { ...config, reviewerGroups: REVIEWER_GROUPS, commented: [] });
+  return { ...(await syncGaps(PROJECT_KEY)), kept };
 }

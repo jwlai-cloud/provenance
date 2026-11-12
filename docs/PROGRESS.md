@@ -44,3 +44,4 @@
 - Done: `src/lib/bitbucket.js` maps Bitbucket PRs, commits and approvals to changes, with 6 tests (20 tests in total). People are now matched by email or Atlassian account ID, because Bitbucket hides emails.
 - Found: a Forge app cannot mix Bitbucket workspace scopes with Jira/Confluence site scopes (`forge lint`: "Workspace scopes can not be used with site scopes"). So the planned `requestBitbucket` reader cannot ship in this app. Options are in ADR 0006 (Proposed). Recommended: Bitbucket webhooks into a Jira web trigger.
 - Blocked: #5 needs the user's decision on ADR 0006 and a Bitbucket workspace with a test repo.
+- #19 fixed: re-running Load demo data keeps the user's approvals, test runs and reviewer groups when the demo work items are the same, and adds only missing sample items. Unit tested; deployed; not checked on the site (pane not signed in).

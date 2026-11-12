@@ -116,3 +116,23 @@ test('claims without a known row ID are dropped', async () => {
   );
   assert.deepEqual(r, { claims: [{ text: 'PR-112 was written by an agent.', rowIds: ['PR-112'] }, { text: 'Mixed.', rowIds: ['PR-112'] }], dropped: 2 });
 });
+
+test('re-running demo data keeps the fix the user made (issue #19)', async () => {
+  const { mergeDemoHistory } = await import('./sample.js');
+  const fresh = { ...withKeys(HISTORY, keys), keyOf: keys };
+  const fixed = {
+    ...fresh,
+    testRuns: [...fresh.testRuns, { id: 'RUN-3', testKey: 'P-3', result: 'passed', at: '2026-11-12T00:00:00Z' }],
+    changes: fresh.changes.map((c) => (c.id === 'PR-112' ? { ...c, approvals: [...c.approvals, { ...PEOPLE.dana, at: '2026-11-12T00:00:00Z' }] } : c)),
+  };
+  const { history, kept } = mergeDemoHistory(fixed, fresh);
+  assert.equal(kept, true);
+  const pr112 = history.changes.find((c) => c.id === 'PR-112');
+  assert.equal(checkChange({ change: pr112, riskControl: rcTube, history, reviewerGroups: REVIEWER_GROUPS }).ok, true);
+  assert.equal(history.testRuns.length, 3);
+  assert.equal(history.changes.length, fresh.changes.length);
+
+  // A missing sample item comes back; new work items start from the sample.
+  assert.equal(mergeDemoHistory({ ...fixed, changes: fixed.changes.slice(1) }, fresh).history.changes.length, fresh.changes.length);
+  assert.equal(mergeDemoHistory(fixed, { ...fresh, keyOf: { ...keys, REQ_TUBE: 'P-99' } }).kept, false);
+});

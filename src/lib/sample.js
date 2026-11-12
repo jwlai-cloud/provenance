@@ -131,3 +131,28 @@ export function withKeys(history, keyOf) {
     testRuns: history.testRuns.map((r) => ({ ...r, testKey: k(r.testKey) })),
   };
 }
+
+/**
+ * Re-running Load demo data must not undo what the user did (issue #19).
+ * Same demo work items (same keyOf): keep every existing change, approval and test run, and add
+ * only sample items that are missing. New work items (different keyOf): start from the sample.
+ * -> { history, kept }
+ */
+export function mergeDemoHistory(existing, fresh) {
+  const sameItems = existing?.keyOf && JSON.stringify(existing.keyOf) === JSON.stringify(fresh.keyOf);
+  if (!sameItems) return { history: fresh, kept: false };
+  const add = (old = [], next = [], id) => {
+    const have = new Set(old.map(id));
+    return [...old, ...next.filter((x) => !have.has(id(x)))];
+  };
+  return {
+    kept: true,
+    history: {
+      ...existing,
+      source: fresh.source,
+      changes: add(existing.changes, fresh.changes, (c) => c.id),
+      agentSessions: add(existing.agentSessions, fresh.agentSessions, (s) => `${s.issueKey}@${s.at}`),
+      testRuns: add(existing.testRuns, fresh.testRuns, (r) => r.id),
+    },
+  };
+}
