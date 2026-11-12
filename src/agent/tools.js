@@ -212,7 +212,7 @@ export function makeTools(deps) {
   const create_test_task = {
     name: 'create_test_task',
     description:
-      'Create a Jira Task, linked to the test, to run the test after a change merged, for an open gap with code 'test' (no passing test since the change merged). If the project has no Task type, comments on the test instead.',
+      'Create a Jira Task, linked to the test, to run the test after a change merged, for an open gap with code "test" (no passing test since the change merged). If the project has no Task type, comments on the test instead.',
     effect: 'write',
     schema: obj({ testKey: str('Test work item key'), changeId: str('Change ID the run must follow') }, ['testKey', 'changeId']),
     async run({ testKey, changeId }, ctx) {
