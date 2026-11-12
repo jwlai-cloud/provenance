@@ -72,3 +72,13 @@
 - Verified by signed curl posts to the live trigger: push + merged PR are queued and stored; PROV-4 gets a gap comment for demo-ws/pump-firmware-PR-7 (ai-assisted, Claude trailer); a wrong event key and a replay are ignored; unsigned posts get 401.
 - Found: Forge drops a trailing newline from the web trigger body. The signature check now also accepts the body plus "\n" (still needs the secret). Checked live: a post signed with a trailing newline is queued; unsigned still 401.
 - Not checked: Audit Prep in Rovo Chat (#3), "changed since sign-off" after a page edit, a real Bitbucket delivery.
+
+## 2026-11-12 — session 4 (Evidence agent in the app, #21/#22)
+- Wired the Evidence agent into the app: queue consumer `agent-steps`; a webhook PR with new gaps starts a run (asApp, no startedBy, once per gap set); the requirement panel can start one by hand (startedBy = the clicking user); proposals are approved or rejected in the panel by project or Jira admins; the shared timeline shows every step.
+- Verified on one-atlas-vzzq with a real model run (Sonnet 5 via Forge LLM, 17k tokens, about $0.08), on PROV-4 for the signed test PR demo-ws/pump-firmware-PR-7:
+  - it read the trace and proposed exactly the two fixes the gaps call for (test task for PROV-6, Class B review request);
+  - approve created PROV-8, linked to PROV-6, read back; reject was recorded and not retried;
+  - the answer kept 5 cited claims and dropped 2 whose citations were not valid.
+- Fixed from that run: Jira admins can approve (the default scheme does not make them project admins); a repository name passed as projectKey falls back to the run's project; the prompt now says a proposal never closes a gap (the model had claimed it did).
+- Found: the UI bundle needs all state in the top-level component; the requirement panel takes 20 to 40 s to load on the dev site.
+- Not done: the approver shows as an account ID in the shared timeline; no live eval yet.
