@@ -27,18 +27,32 @@ function fakeDeps() {
     },
     loadProject: async () => ({ history, config }),
     labelledChanges: (h) => h.changes.map((c) => ({ ...c, ...label(c, h.agentSessions), approvals: [] })),
-    listComments: async () => comments,
+    memo: (() => {
+      const m = new Map();
+      return { get: async (k) => m.get(k), set: async (k, v) => void m.set(k, v) };
+    })(),
+    taskType: true,
     addComment: async (key, parts) => {
-      const c = { id: String(comments.length + 1), key, text: parts.flat().join(' ') };
+      const c = { id: String(comments.length + 1), key, text: parts.map((p) => p.join('')).join('\n') };
       comments.push(c);
       return { id: c.id };
     },
-    findIssues: async () => tasks.map((t) => t.key),
+    getComment: async (key, id) => comments.find((c) => c.id === id),
+    async hasTaskType() {
+      return this.taskType;
+    },
     createTask: async (t) => {
-      tasks.push({ ...t, key: `PROV-${50 + tasks.length}` });
+      tasks.push({ ...t, key: `PROV-${50 + tasks.length}`, links: [] });
       return tasks.at(-1).key;
     },
-    getIssue: async (key) => ({ key, summary: tasks.find((t) => t.key === key)?.summary, status: 'To Do' }),
+    ensureLink: async (from, to) => {
+      const t = tasks.find((x) => x.key === to);
+      if (!t.links.some((l) => l.key === from)) t.links.push({ key: from });
+    },
+    getIssue: async (key) => {
+      const t = tasks.find((x) => x.key === key);
+      return { key, summary: t?.summary, status: 'To Do', links: t?.links ?? [] };
+    },
   };
 }
 
@@ -56,7 +70,7 @@ test('every tool follows the contract', () => {
     assert.equal(t.schema.type, 'object');
     assert.equal(typeof t.run, 'function');
   }
-  assert.deepEqual(tools.filter((t) => t.effect !== 'read').map((t) => t.name), ['request_qualified_review', 'create_test_task']);
+  assert.deepEqual(tools.filter((t) => t.effect !== 'read').map((t) => [t.name, t.effect]), [['request_qualified_review', 'irreversible'], ['create_test_task', 'write']]);
 });
 
 test('trace_requirement cites the requirement, changes, approvals, tests, runs and gaps', async () => {
@@ -91,21 +105,55 @@ test('latest_test_runs lists runs newest first', async () => {
   assert.equal(r.latest, 'RUN-1');
 });
 
-test('request_qualified_review names the Class C reviewers and is idempotent on retry', async () => {
+test('request_qualified_review names the Class C reviewers, reads back, and does not post twice on retry', async () => {
   const d = fakeDeps();
   const tool = makeTools(d).request_qualified_review;
   const r = await tool.run({ requirementKey: 'PROV-1', changeId: 'PR-112', riskClass: 'c' }, ctx('c7'));
   assert.match(r.readBack, /dana\.lee@pump\.example/);
-  await tool.run({ requirementKey: 'PROV-1', changeId: 'PR-112', riskClass: 'C' }, ctx('c7'));
+  const again = await tool.run({ requirementKey: 'PROV-1', changeId: 'PR-112', riskClass: 'C' }, ctx('c7'));
+  assert.equal(again.repeated, true);
   assert.equal(d.comments.length, 1);
   await assert.rejects(tool.run({ requirementKey: 'PROV-1', changeId: 'PR-112', riskClass: 'D' }, ctx('c8')), /No reviewers configured/);
 });
 
-test('create_test_task creates one task and reads it back', async () => {
+test('create_test_task creates one linked task, once', async () => {
   const d = fakeDeps();
   const tool = makeTools(d).create_test_task;
   const r = await tool.run({ testKey: 'PROV-3', changeId: 'PR-112' }, ctx());
-  assert.deepEqual(r.readBack, { summary: 'Run PROV-3 after PR-112 merged', status: 'To Do' });
-  await tool.run({ testKey: 'PROV-3', changeId: 'PR-112' }, ctx('c2'));
+  assert.deepEqual(r.readBack, { summary: 'Run PROV-3 after PR-112 merged', status: 'To Do', linkedTo: 'PROV-3' });
+  await tool.run({ testKey: 'PROV-3', changeId: 'PR-112' }, ctx());
   assert.equal(d.tasks.length, 1);
+});
+
+test('create_test_task comments on the test when the project has no Task type, and says so', async () => {
+  const d = fakeDeps();
+  d.taskType = false;
+  const r = await makeTools(d).create_test_task.run({ testKey: 'PROV-3', changeId: 'PR-112' }, ctx());
+  assert.equal(r.taskKey, null);
+  assert.equal(r.fallback, 'comment on the test');
+  assert.match(r.readBack, /Run PROV-3 after PR-112 merged/);
+  assert.equal(d.tasks.length, 0);
+});
+
+test('IDs from the model are checked before they reach JQL or REST', async () => {
+  const tools = makeTools(fakeDeps());
+  await assert.rejects(tools.create_test_task.run({ testKey: 'PROV-3', changeId: 'x" OR project = SECRET' }, ctx()), /Not a change ID/);
+  await assert.rejects(tools.trace_requirement.run({ key: 'PROV-1/../../x' }, ctx()), /Not a work item key/);
+});
+
+test('lists are capped and say how many were left out', async () => {
+  const d = fakeDeps();
+  const many = { ...history, changes: Array.from({ length: 40 }, (_, i) => ({ ...history.changes[1], id: `PR-${i}` })) };
+  d.loadProject = async () => ({ history: many, config });
+  const r = await makeTools(d).find_changes.run({}, ctx());
+  assert.equal(r.count, 40);
+  assert.equal(r.changes.length, 15);
+  assert.equal(r.truncated, 25);
+  assert.ok(JSON.stringify(r).length < 8192);
+});
+
+test('adfText keeps the words of a comment', async () => {
+  const { adfText } = await import('../lib/adf.js');
+  const body = { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'A [document] with: content, text' }] }] };
+  assert.equal(adfText(body), 'A [document] with: content, text\n');
 });

@@ -16,7 +16,29 @@ const DEFAULT_PROJECT = 'PROV'; // ponytail: the demo project; tools take projec
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const str = (description) => ({ type: 'string', description });
 const up = (s) => String(s ?? '').trim().toUpperCase();
-const trim = (s, n) => (String(s ?? '').length > n ? `${String(s).slice(0, n)}…` : String(s ?? ''));
+const trim = (s, n) => (s == null ? null : String(s).length > n ? `${String(s).slice(0, n)}…` : String(s));
+// Results stay under the runtime's 8 KB cut: lists are capped and say how many were left out.
+const cap = (list, n) => ({ items: list.slice(0, n), truncated: Math.max(0, list.length - n) });
+// Model-supplied IDs go into JQL and REST paths, so only plain keys pass.
+const issueKey = (s) => {
+  const k = up(s);
+  if (!/^[A-Z][A-Z0-9]{1,9}-\d+$/.test(k)) throw new Error(`Not a work item key: ${String(s).slice(0, 40)}`);
+  return k;
+};
+const changeIdOf = (s) => {
+  const id = String(s ?? '').trim();
+  if (!/^[A-Za-z0-9][\w./-]{0,120}$/.test(id)) throw new Error(`Not a change ID: ${id.slice(0, 40)}`);
+  return id;
+};
+const projectOf = (projectKey, key) => up(projectKey) || (key ? key.split('-')[0] : DEFAULT_PROJECT);
+// Writes remember their result under ctx.idempotencyKey, so a retried step returns it instead of writing again.
+async function once(deps, ctx, write) {
+  const seen = await deps.memo.get(ctx.idempotencyKey);
+  if (seen) return { ...seen, repeated: true };
+  const result = await write();
+  await deps.memo.set(ctx.idempotencyKey, result);
+  return result;
+}
 
 // Attach citation tokens to everything a trace returns.
 function citeTrace(t, ctx) {
@@ -28,8 +50,14 @@ function citeTrace(t, ctx) {
       cite: c(rc.key),
       tests: rc.tests.map((x) => ({ ...x, cite: c(x.key), latestRun: x.latestRun && { ...x.latestRun, cite: c(x.latestRun.id) } })),
     })),
-    changes: t.changes.map((ch) => ({ ...ch, cite: c(ch.id), approvals: ch.approvals.map((a) => ({ ...a, cite: c(a.id) })) })),
-    openGaps: t.gaps.map((g) => ({ ...g, cite: c(g.id) })),
+    // Gapped changes first, so a cap never hides one with a gap.
+    ...(() => {
+      const gapped = new Set(t.gaps.map((g) => g.changeId));
+      const sorted = [...t.changes].sort((a, b) => gapped.has(b.id) - gapped.has(a.id));
+      const { items, truncated } = cap(sorted, 15);
+      return { changes: items.map((ch) => ({ ...ch, cite: c(ch.id), approvals: ch.approvals.map((a) => ({ ...a, cite: c(a.id) })) })), changesTruncated: truncated };
+    })(),
+    openGaps: t.gaps.slice(0, 20).map((g) => ({ ...g, cite: c(g.id) })),
   };
 }
 
@@ -41,7 +69,7 @@ export function makeTools(deps) {
     effect: 'read',
     schema: obj({ key: str('Work item key of a requirement or risk control, e.g. PROV-1') }, ['key']),
     async run({ key }, ctx) {
-      return citeTrace(await deps.trace(up(key)), ctx);
+      return citeTrace(await deps.trace(issueKey(key)), ctx);
     },
   };
 
@@ -51,14 +79,22 @@ export function makeTools(deps) {
     effect: 'read',
     schema: obj({ key: str('Work item key of a requirement or risk control') }, ['key']),
     async run({ key }, ctx) {
-      const t = await deps.trace(up(key));
+      const t = await deps.trace(issueKey(key));
       return {
         workItem: { ...t.issue, cite: ctx.cite(t.issue.key) },
         rule: RULE,
         verdict: t.gaps.length ? 'Not sufficiently verified: cannot be marked Verified' : 'Sufficiently verified',
         openGaps: t.gaps.map((g) => {
           const ch = t.changes.find((x) => x.id === g.changeId);
-          return { ...g, cite: ctx.cite(g.id), change: ch && { id: ch.id, title: ch.title, label: ch.label, source: ch.source, url: ch.url, cite: ctx.cite(ch.id) } };
+          return {
+            ...g,
+            cite: ctx.cite(g.id),
+            change: ch && {
+              id: ch.id, title: ch.title, label: ch.label, source: ch.source, url: ch.url, author: ch.author, mergedAt: ch.mergedAt, release: ch.release,
+              cite: ctx.cite(ch.id),
+              approvals: ch.approvals.map((a) => ({ ...a, cite: ctx.cite(a.id) })),
+            },
+          };
         }),
       };
     },
@@ -75,7 +111,7 @@ export function makeTools(deps) {
       projectKey: str('Jira project key; defaults to PROV'),
     }),
     async run(args, ctx) {
-      const { history } = await deps.loadProject(up(args.projectKey) || DEFAULT_PROJECT);
+      const { history } = await deps.loadProject(projectOf(args.projectKey));
       const want = (v) => String(v ?? '').trim().toLowerCase();
       const [lbl, comp, rel] = [want(args.label), want(args.component), want(args.release)];
       const changes = deps
@@ -86,8 +122,13 @@ export function makeTools(deps) {
             (!comp || want(c.component).includes(comp) || want(c.title).includes(comp)) &&
             (!rel || want(c.release) === rel),
         )
-        .map((c) => ({ ...c, cite: ctx.cite(c.id), approvals: c.approvals.map((a) => ({ ...a, cite: ctx.cite(a.id) })) }));
-      return { count: changes.length, changes };
+        .map((c) => ({
+          id: c.id, cite: ctx.cite(c.id), title: trim(c.title, 120), url: c.url, release: c.release, component: c.component,
+          label: c.label, source: trim(c.source, 160), mergedAt: c.mergedAt, workItems: c.issueKeys,
+          approvals: c.approvals.map((a) => ({ id: a.id, cite: ctx.cite(a.id), name: a.name, at: a.at })),
+        }));
+      const { items, truncated } = cap(changes, 15);
+      return { count: changes.length, changes: items, truncated };
     },
   };
 
@@ -98,8 +139,9 @@ export function makeTools(deps) {
     effect: 'read',
     schema: obj({ changeId: str('Change ID, e.g. PR-112'), projectKey: str('Jira project key; defaults to PROV') }, ['changeId']),
     async run({ changeId, projectKey }, ctx) {
-      const { history } = await deps.loadProject(up(projectKey) || DEFAULT_PROJECT);
-      const c = history.changes.find((x) => x.id === changeId);
+      const id = changeIdOf(changeId);
+      const { history } = await deps.loadProject(projectOf(projectKey));
+      const c = history.changes.find((x) => x.id === id);
       if (!c) throw new Error(`No change ${changeId} in the project history.`);
       const { label, source } = labelChange(c, history.agentSessions);
       return {
@@ -114,7 +156,8 @@ export function makeTools(deps) {
         mergedAt: c.mergedAt,
         label,
         labelSource: source,
-        commits: (c.commits ?? []).map((m) => ({ sha: m.sha, author: m.author?.name ?? 'unknown', date: m.date, message: trim(m.message, 600) })),
+        commits: (c.commits ?? []).slice(0, 20).map((m) => ({ sha: m.sha, author: m.author?.name ?? 'unknown', date: m.date, message: trim(m.message, 300) })),
+        commitsTruncated: Math.max(0, (c.commits ?? []).length - 20),
         approvals: (c.approvals ?? []).map((a, i) => ({ id: `${c.id}-A${i + 1}`, cite: ctx.cite(`${c.id}-A${i + 1}`), name: a.name, at: a.at })),
         diff: null,
       };
@@ -127,62 +170,68 @@ export function makeTools(deps) {
     effect: 'read',
     schema: obj({ testKey: str('Test work item key, e.g. PROV-3'), projectKey: str('Jira project key; defaults to PROV') }, ['testKey']),
     async run({ testKey, projectKey }, ctx) {
-      const key = up(testKey);
-      const { history } = await deps.loadProject(up(projectKey) || DEFAULT_PROJECT);
+      const key = issueKey(testKey);
+      const { history } = await deps.loadProject(projectOf(projectKey, key));
       const runs = history.testRuns.filter((r) => r.testKey === key).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
       return { test: { key, cite: ctx.cite(key) }, latest: latestRun(key, history.testRuns)?.id ?? null, runs: runs.slice(0, 20).map((r) => ({ ...r, cite: ctx.cite(r.id) })) };
     },
   };
 
-  // --- Remediation proposals (write: the runtime pauses for a person's approval) ---
+  // --- Remediation proposals: the runtime pauses these for a person's approval ---
 
   // Reviewers can't be requested on the Bitbucket PR itself (ADR 0006), so the request goes on the
-  // requirement where QA/RA and the reviewers see it.
+  // requirement. A Jira comment notifies watchers and names people, so this is 'irreversible':
+  // it always waits for a person, whatever the app's policy says.
   const request_qualified_review = {
     name: 'request_qualified_review',
     description:
-      "Ask the qualified reviewers for a risk class to review a change, with a comment on the requirement naming the change, the gap and the reviewers. Use when a gap says 'Approver not in Class X reviewers' or 'No human approval'.",
-    effect: 'write',
+      "Ask the qualified reviewers for a risk class to review a change, with a comment on the requirement naming the change and the reviewers. Notifies watchers. Use when a gap says 'Approver not in Class X reviewers' or 'No human approval'.",
+    effect: 'irreversible',
     schema: obj({ requirementKey: str('Requirement work item key'), changeId: str('Change ID, e.g. PR-112'), riskClass: str('Risk class letter, A to D') }, ['requirementKey', 'changeId', 'riskClass']),
     async run({ requirementKey, changeId, riskClass }, ctx) {
-      const key = up(requirementKey);
+      const key = issueKey(requirementKey);
+      const id = changeIdOf(changeId);
       const cls = up(riskClass);
-      const { config } = await deps.loadProject(key.split('-')[0]);
+      if (!/^[A-D]$/.test(cls)) throw new Error('Risk class must be A, B, C or D.');
+      const { config } = await deps.loadProject(projectOf(null, key));
       const reviewers = config.reviewerGroups?.[cls] ?? [];
       if (!reviewers.length) throw new Error(`No reviewers configured for Class ${cls}.`);
-      const marker = `[provenance ${ctx.idempotencyKey}]`;
-      const existing = (await deps.listComments(key)).find((c) => c.text.includes(marker));
-      const comment =
-        existing ??
-        (await deps.addComment(key, [
-          [`Provenance asks for a Class ${cls} review of ${changeId}.`],
-          [`Qualified reviewers: ${reviewers.join(', ')}. Please review and approve the pull request, or record why not.`],
-          [marker],
-        ]));
-      const readBack = (await deps.listComments(key)).find((c) => c.id === comment.id);
-      return { cite: ctx.cite(key), commentId: comment.id, readBack: readBack ? trim(readBack.text, 300) : null };
+      const done = await once(deps, ctx, async () => ({
+        commentId: (
+          await deps.addComment(key, [
+            [`Provenance asks for a Class ${cls} review of ${id}.`],
+            [`Qualified reviewers: ${reviewers.join(', ')}. Please review and approve the pull request, or record why not.`],
+          ])
+        ).id,
+      }));
+      const readBack = await deps.getComment(key, done.commentId);
+      return { cite: ctx.cite(key), ...done, readBack: trim(readBack?.text, 300) };
     },
   };
 
   const create_test_task = {
     name: 'create_test_task',
-    description: 'Create a Jira task to run a linked test after a change merged, when a gap says there is no passing test since the change. Links the task to the test.',
+    description:
+      'Create a Jira Task, linked to the test, to run the test after a change merged, when a gap says there is no passing test since the change. If the project has no Task type, comments on the test instead.',
     effect: 'write',
     schema: obj({ testKey: str('Test work item key'), changeId: str('Change ID the run must follow') }, ['testKey', 'changeId']),
     async run({ testKey, changeId }, ctx) {
-      const key = up(testKey);
-      const summary = `Run ${key} after ${changeId} merged`;
-      const found = await deps.findIssues(`project = "${key.split('-')[0]}" AND labels = provenance-task AND summary ~ "\\"${summary}\\"" AND statusCategory != Done`);
-      const task =
-        found[0] ??
-        (await deps.createTask({
-          projectKey: key.split('-')[0],
-          summary,
-          text: `Provenance: ${changeId} changed code under the risk control that ${key} verifies, and ${key} has not passed since. Run it and record the result on ${key}. [provenance ${ctx.idempotencyKey}]`,
-          linkTo: key,
-        }));
-      const readBack = await deps.getIssue(task);
-      return { cite: ctx.cite(task), taskKey: task, readBack: { summary: readBack.summary, status: readBack.status } };
+      const key = issueKey(testKey);
+      const id = changeIdOf(changeId);
+      const summary = `Run ${key} after ${id} merged`;
+      const text = `Provenance: ${id} changed code under the risk control that ${key} verifies, and ${key} has not passed since. Run it and record the result on ${key}.`;
+      const done = await once(deps, ctx, async () => {
+        const projectKey = projectOf(null, key);
+        if (!(await deps.hasTaskType(projectKey))) return { taskKey: null, commentId: (await deps.addComment(key, [[`${summary}.`], [text]])).id, fallback: 'comment on the test' };
+        return { taskKey: await deps.createTask({ projectKey, summary, text }) };
+      });
+      if (!done.taskKey) {
+        const readBack = await deps.getComment(key, done.commentId);
+        return { cite: ctx.cite(key), ...done, readBack: trim(readBack?.text, 300) };
+      }
+      await deps.ensureLink(key, done.taskKey); // also repairs a link a crashed step did not make
+      const readBack = await deps.getIssue(done.taskKey);
+      return { cite: ctx.cite(done.taskKey), ...done, readBack: { summary: readBack.summary, status: readBack.status, linkedTo: readBack.links?.some((l) => l.key === key) ? key : null } };
     },
   };
 

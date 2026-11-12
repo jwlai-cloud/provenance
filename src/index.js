@@ -230,8 +230,14 @@ export async function validateVerified(args) {
 // Rovo actions run the same read tools as the agent (shared ADR 0008). Rovo has no run, so a
 // citation token is the row ID itself. Only read tools are exposed to Rovo.
 const rovoCtx = { runId: 'rovo', callId: 'rovo', input: {}, idempotencyKey: 'rovo', cite: (id) => id, asApp: () => null, log: (m) => console.log(m) };
-const viaTool = (tool) => async (payload) => {
-  const args = Object.fromEntries(Object.keys(tool.schema.properties).filter((k) => payload?.[k] != null && payload[k] !== '').map((k) => [k, String(payload[k])]));
+const viaTool = (tool) => {
+  // Rovo has no approval gate, so only read tools may back an action (shared ADR 0008).
+  if (tool.effect !== 'read') throw new Error(`${tool.name} is not a read tool`);
+  return async (payload) => {
+  const input = { ...payload, ...(payload?.issueKey && !payload?.key ? { key: payload.issueKey } : {}) }; // old callers sent issueKey
+  const bad = Object.keys(tool.schema.properties).filter((k) => input[k] != null && typeof input[k] !== 'string');
+  if (bad.length) return { error: `${bad.join(', ')} must be text.` };
+  const args = Object.fromEntries(Object.keys(tool.schema.properties).filter((k) => input[k] != null && input[k] !== '').map((k) => [k, input[k]]));
   const missing = (tool.schema.required ?? []).filter((k) => !args[k]);
   if (missing.length) return { error: `Missing ${missing.join(', ')}.` };
   try {
@@ -239,6 +245,7 @@ const viaTool = (tool) => async (payload) => {
   } catch (e) {
     return { error: e.message };
   }
+  };
 };
 
 export const traceRequirementAction = viaTool(tools.trace_requirement);

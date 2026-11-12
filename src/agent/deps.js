@@ -1,34 +1,34 @@
 // Real data access for the agent tools: Jira REST as the app (shared runtime: use asApp in steps).
+import { kvs } from '@forge/kvs';
 import { asApp, route, jira, adf, addComment as postComment } from '../atlassian.js';
-import { trace, loadProject, labelledChanges, searchKeys, getIssue } from '../data.js';
-
-const textOf = (body) => JSON.stringify(body ?? '').replace(/"type":"[^"]*"|[{}[\]",:]|text|content|version|doc|paragraph/g, ' ').replace(/\s+/g, ' ');
+import { trace, loadProject, labelledChanges, getIssue } from '../data.js';
+import { adfText } from '../lib/adf.js';
 
 export const deps = {
   trace,
   loadProject,
   labelledChanges,
-  findIssues: searchKeys,
   getIssue,
-  async listComments(key) {
-    const res = await jira(asApp(), route`/rest/api/3/issue/${key}/comment?orderBy=-created&maxResults=50`);
-    return (res.comments ?? []).map((c) => ({ id: c.id, text: textOf(c.body) }));
-  },
+  memo: { get: (k) => kvs.get(`tool:${k}`), set: (k, v) => kvs.set(`tool:${k}`, v) },
   async addComment(key, paragraphs) {
     return { id: (await postComment(asApp(), key, paragraphs)).id };
   },
-  // A Task linked to the test. Projects without a Task type get a comment on the test instead.
-  async createTask({ projectKey, summary, text, linkTo }) {
-    try {
-      const created = await jira(asApp(), route`/rest/api/3/issue`, {
-        body: { fields: { project: { key: projectKey }, issuetype: { name: 'Task' }, summary, description: adf(text), labels: ['provenance-task'] } },
-      });
-      await jira(asApp(), route`/rest/api/3/issueLink`, { body: { type: { name: 'Relates' }, inwardIssue: { key: linkTo }, outwardIssue: { key: created.key } } });
-      return created.key;
-    } catch (e) {
-      if (e.status !== 400) throw e;
-      await postComment(asApp(), linkTo, [[`${summary}. ${text}`]]);
-      return linkTo;
-    }
+  async getComment(key, id) {
+    const c = await jira(asApp(), route`/rest/api/3/issue/${key}/comment/${id}`).catch(() => null);
+    return c && { id: c.id, text: adfText(c.body) };
+  },
+  async hasTaskType(projectKey) {
+    const res = await jira(asApp(), route`/rest/api/3/issue/createmeta/${projectKey}/issuetypes?maxResults=50`);
+    return (res.issueTypes ?? res.values ?? []).some((t) => t.name === 'Task');
+  },
+  async createTask({ projectKey, summary, text }) {
+    const created = await jira(asApp(), route`/rest/api/3/issue`, {
+      body: { fields: { project: { key: projectKey }, issuetype: { name: 'Task' }, summary, description: adf(text), labels: ['provenance-task'] } },
+    });
+    return created.key;
+  },
+  async ensureLink(fromKey, toKey) {
+    if ((await getIssue(toKey)).links.some((l) => l.key === fromKey)) return;
+    await jira(asApp(), route`/rest/api/3/issueLink`, { body: { type: { name: 'Relates' }, inwardIssue: { key: fromKey }, outwardIssue: { key: toKey } } });
   },
 };
