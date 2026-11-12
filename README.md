@@ -10,7 +10,7 @@ Provenance labels every code change linked to a requirement as human, AI-assiste
 
 You need a Jira and Confluence Cloud site where you are a site admin, with Rovo turned on for step 7. Use a test site: the demo adds site-wide items (see step 2).
 
-1. **Install** the app on Jira and on Confluence, from the sharing link given on our Devpost entry.
+1. **Install** the app on Jira from the sharing link given on our Devpost entry. Step 6 (the change-control record) also needs the app added to Confluence on the same site. It is one installation that both products share. Without Confluence, everything else works and step 6 says what is missing.
 2. **Load demo data.** In Jira, open **Apps → Provenance** and click **Load demo data**. It creates:
    - project **PROV**, a small insulin pump, with Requirement, Risk Control and Test work items;
    - a Requirement workflow whose "Mark verified" transition is guarded by Provenance;
@@ -31,7 +31,7 @@ You need a Jira and Confluence Cloud site where you are a site admin, with Rovo 
 
    Back on the requirement, the panel shows no gaps. "Mark verified" now works.
 6. **Generate the record.** On **Apps → Provenance**, click **Generate record** for release 2.3. Provenance builds the change-control record in Confluence: trace matrix, changes with their labels, approvals, test runs, open gaps and reviewer groups. Claude Opus 5 then writes the summary, which can take a few minutes. Every sentence cites row IDs, and any sentence without evidence is dropped. Click **Sign off**. Edit the Confluence page, and the Provenance page and panel show **changed since sign-off**.
-7. **Ask the auditor's question.** Open Rovo Chat, choose **Browse agents**, enable **Audit Prep**, and paste: *"Show every AI-written change to alarm handling in release 2.3 and how each was verified."* Each claim in the answer cites the row IDs behind it (work items, changes such as PR-112, approvals such as PR-112-A1, test runs such as RUN-2, gaps), with links for work items and changes. Expect two changes: PR-112 (AI-authored, the commit author is an agent account) and PR-118 (AI-assisted, a Copilot co-author trailer), with how each was verified.
+7. **Ask the auditor's question.** Open Rovo Chat, choose **Browse agents**, enable **Audit Prep**, and paste: *"Show every AI-written change to alarm handling in release 2.3 and how each was verified."* Each claim in the answer cites the row IDs behind it (work items, changes such as PR-112, approvals such as PR-112-A1, test runs such as RUN-2, gaps), with links for work items. Expect two changes: PR-112 (AI-authored, the commit author is an agent account) and PR-118 (AI-assisted, a Copilot co-author trailer), with how each was verified.
 
 Your own work items: create a Requirement, link a Risk Control to it (label it `risk-class-C`), and link a Test to the risk control. The panel and the "Verified" check work on them. Code changes come only from the bundled sample history for now; reading Bitbucket is not built yet.
 
@@ -56,7 +56,7 @@ npm test
 forge lint
 forge deploy -e development
 forge install --upgrade -s <site>.atlassian.net -p Jira -e development
-forge install --upgrade -s <site>.atlassian.net -p Confluence -e development
+forge install --upgrade -s <site>.atlassian.net -p Confluence -e development   # connects Confluence to the same installation
 forge logs -e development --since 15m
 ```
 

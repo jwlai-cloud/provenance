@@ -140,3 +140,16 @@ test('record_verdict is checked by the rules', async () => {
   const missing = { ...run, input: { ...run.input, changeId: 'PR-999' } };
   assert.equal((await tools.record_verdict.run({ changeId: 'PR-999', verdict: 'could_not_check' }, missing)).recorded, true);
 });
+
+test('crafted out-of-scope keys are refused in code (the runtime does not enforce schema patterns yet)', async () => {
+  const tools = makeTools(fakeDeps());
+  const run = { ...ctx('c9'), input: { requirementKey: 'PROV-1', changeId: 'PR-112', projectKey: 'PROV' } };
+  await assert.rejects(tools.trace_requirement.run({ key: 'HR-7' }, run), /outside this run's project PROV/);
+  await assert.rejects(tools.explain_gap.run({ key: 'SECRET-1' }, run), /outside this run's project/);
+  await assert.rejects(tools.latest_test_runs.run({ testKey: 'FIN-3' }, run), /outside this run's project/);
+  await assert.rejects(tools.create_test_task.run({ testKey: 'FIN-3', changeId: 'PR-112' }, run), /outside this run's project/);
+  await assert.rejects(tools.trace_requirement.run({ key: 'PROV-1 OR project = HR' }, run), /Not a work item key/);
+  await assert.rejects(tools.get_change.run({ changeId: 'PR-112" OR 1=1' }, run), /Not a change ID/);
+  // Without a run (Rovo actions), keys from any project the app can read are allowed.
+  assert.equal((await tools.trace_requirement.run({ key: 'PROV-1' }, ctx())).requirement.key, 'PROV-1');
+});

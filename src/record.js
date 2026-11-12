@@ -145,7 +145,14 @@ const SPACE_KEY = 'PROVDEMO';
 
 export async function ensureSpace() {
   const user = asUser();
-  let space = (await confluence(user, route`/wiki/api/v2/spaces?keys=${SPACE_KEY}`)).results?.[0];
+  let space;
+  try {
+    space = (await confluence(user, route`/wiki/api/v2/spaces?keys=${SPACE_KEY}`)).results?.[0];
+  } catch (e) {
+    // Confluence is optional for the app (ADR 0007); the record needs it.
+    console.warn(`Confluence not reachable: ${e.message}`);
+    throw new Error('The change-control record needs Provenance connected to Confluence on this site. Ask a site admin to add Provenance to Confluence, then try again.');
+  }
   if (space) return space;
   try {
     return await confluence(user, route`/wiki/api/v2/spaces`, { body: { key: SPACE_KEY, name: 'Provenance records (demo)' } });
