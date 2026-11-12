@@ -18,7 +18,7 @@ You need a Jira and Confluence Cloud site where you are a site admin, with Rovo 
 
    It also adds site-wide items: the issue types Requirement, Risk Control and Test (existing types with these names are reused), the workflow "Provenance requirement workflow (demo)" and its workflow scheme. Step 6 adds the Confluence space PROVDEMO.
 
-   Run it once. Running it again re-imports the sample history and undoes step 5. If the page says the validator could not be added, add **Provenance verification check** to the "Mark verified" transition by hand (Project settings → Workflows).
+   Running it again keeps approvals, test runs and reviewer groups you changed, and only adds missing sample items. If the page says the validator could not be added, add **Provenance verification check** to the "Mark verified" transition by hand (Project settings → Workflows).
 
    The page then shows attribution coverage (80%) and every change with its label.
 3. **See the flagged change.** Open the requirement **"Pump stops insulin when the tube is blocked"**. It has a comment from Provenance. Open the **Provenance** panel from the apps button under the title. Change PR-112 is AI-authored (its commit author is an agent account). Two checks are missing:

@@ -45,7 +45,7 @@ const App = () => {
       setNotice({
         title: 'Demo data is ready',
         lines: [
-          `Project ${setup.projectKey}${setup.existed ? ' already existed; history re-imported' : ' created'}. ${sync.open} verification gap(s) open.`,
+          `Project ${setup.projectKey}${setup.existed ? ' already existed' : ' created'}. ${sync.kept ? 'Your approvals, test runs and reviewer groups were kept; only missing sample items were added. ' : ''}${sync.open} verification gap(s) open.`,
           setup.validator === 'missing' ? 'The "Verified" validator could not be added automatically. Add "Provenance verification check" to the "Mark verified" transition.' : '',
           `Open ${keyOf.REQ_TUBE} (the blocked-tube requirement) and its Provenance panel, then try "Mark verified".`,
         ].filter(Boolean),

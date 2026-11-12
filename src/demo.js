@@ -1,9 +1,9 @@
 // "Load demo data" (shared ADR 0003). Three short steps, each well under the 25 s resolver
 // limit, run as the current user (a Jira admin). Safe to run twice.
 import { randomUUID } from 'node:crypto';
-import { asUser, route, jira, adf } from './atlassian.js';
-import { loadProject, saveHistory, saveConfig, syncGaps, searchKeys, TYPES } from './data.js';
-import { ISSUES, HISTORY, REVIEWER_GROUPS, withKeys } from './lib/sample.js';
+import { asApp, asUser, route, jira, adf } from './atlassian.js';
+import { loadProject, saveHistory, saveConfig, syncGaps, searchKeys, getIssue, TYPES } from './data.js';
+import { ISSUES, HISTORY, REVIEWER_GROUPS, withKeys, mergeDemoHistory } from './lib/sample.js';
 
 export const PROJECT_KEY = 'PROV';
 const PROJECT_NAME = 'Insulin Pump (Provenance demo)';
@@ -114,39 +114,57 @@ export async function demoSetup({ accountId, validatorKey }) {
   return { projectKey: PROJECT_KEY, existed: false, validator: validatorKey ? (wf.created ? 'added' : 'existing workflow') : 'missing' };
 }
 
-// Step 2: requirements, risk controls, tests and their links.
+// Step 2: requirements, risk controls, tests and their links. On a re-run, demo items are found
+// by the keys stored at the last import first, then by summary; missing links are added again.
+async function findDemoItem(item, storedKey) {
+  if (storedKey) {
+    try {
+      const i = await jira(asApp(), route`/rest/api/3/issue/${storedKey}?fields=summary,project`);
+      if (i.fields.project?.key === PROJECT_KEY && i.fields.summary === item.summary) return storedKey;
+    } catch (e) {
+      if (e.status !== 404) throw e;
+    }
+  }
+  return (await searchKeys(`project = "${PROJECT_KEY}" AND summary ~ "\\"${item.summary.replace(/"/g, '')}\\"" AND labels = provenance-demo ORDER BY key ASC`))[0];
+}
+
 export async function demoIssues() {
   const user = asUser();
+  const stored = (await loadProject(PROJECT_KEY)).history.keyOf ?? {};
   const keyOf = {};
   for (const item of ISSUES) {
-    const existing = await searchKeys(`project = "${PROJECT_KEY}" AND summary ~ "\\"${item.summary.replace(/"/g, '')}\\"" ORDER BY key ASC`);
-    if (existing.length) {
-      keyOf[item.ref] = existing[0];
-      continue;
+    keyOf[item.ref] = await findDemoItem(item, stored[item.ref]);
+    if (!keyOf[item.ref]) {
+      keyOf[item.ref] = (
+        await jira(user, route`/rest/api/3/issue`, {
+          body: {
+            fields: {
+              project: { key: PROJECT_KEY },
+              issuetype: { name: item.type },
+              summary: item.summary,
+              description: adf(item.text, 'Demo data created by Provenance.'),
+              labels: ['provenance-demo', ...(item.riskClass ? [`risk-class-${item.riskClass}`] : [])],
+            },
+          },
+        })
+      ).key;
     }
-    const created = await jira(user, route`/rest/api/3/issue`, {
-      body: {
-        fields: {
-          project: { key: PROJECT_KEY },
-          issuetype: { name: item.type },
-          summary: item.summary,
-          description: adf(item.text, 'Demo data created by Provenance.'),
-          labels: ['provenance-demo', ...(item.riskClass ? [`risk-class-${item.riskClass}`] : [])],
-        },
-      },
-    });
-    keyOf[item.ref] = created.key;
+    const linked = new Set((await getIssue(keyOf[item.ref])).links.map((l) => l.key));
     for (const target of item.links ?? []) {
-      await jira(user, route`/rest/api/3/issueLink`, { body: { type: { name: 'Relates' }, inwardIssue: { key: keyOf[target] }, outwardIssue: { key: created.key } } });
+      if (linked.has(keyOf[target])) continue;
+      await jira(user, route`/rest/api/3/issueLink`, { body: { type: { name: 'Relates' }, inwardIssue: { key: keyOf[target] }, outwardIssue: { key: keyOf[item.ref] } } });
     }
   }
   return { keyOf };
 }
 
 // Step 3: import the bundled change history and reviewer groups, then check and comment.
+// Running it again keeps approvals, test runs and reviewer groups the user changed (issue #19).
 export async function demoHistory({ keyOf }) {
-  const { config } = await loadProject(PROJECT_KEY);
-  await saveHistory(PROJECT_KEY, { ...withKeys(HISTORY, keyOf), keyOf, importedAt: new Date().toISOString() });
-  await saveConfig(PROJECT_KEY, { ...config, reviewerGroups: REVIEWER_GROUPS, commented: [] });
-  return syncGaps(PROJECT_KEY);
+  const { history: existing, config } = await loadProject(PROJECT_KEY);
+  const { history, kept } = mergeDemoHistory(existing, { ...withKeys(HISTORY, keyOf), keyOf });
+  await saveHistory(PROJECT_KEY, { ...history, importedAt: new Date().toISOString() });
+  const hasGroups = Object.values(config.reviewerGroups ?? {}).some((g) => g?.length);
+  await saveConfig(PROJECT_KEY, kept && hasGroups ? config : { ...config, reviewerGroups: REVIEWER_GROUPS, commented: kept ? config.commented : [] });
+  return { ...(await syncGaps(PROJECT_KEY)), kept };
 }

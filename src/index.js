@@ -64,7 +64,9 @@ resolver.define('recordTestRun', async ({ payload, context }) => {
   const issue = await getIssue(testKey);
   if (issue.type !== TYPES.test) throw new Error('Test runs can only be recorded on a Test work item.');
   const { history } = await loadProject(issue.projectKey);
-  const id = `RUN-${history.testRuns.length + 1}`;
+  // ponytail: read-change-write of one property, no lock. Two runs recorded in the same second can
+  // lose one. Move test runs to one Forge storage key each if teams record runs concurrently.
+  const id = `RUN-${Math.max(0, ...history.testRuns.map((r) => Number(String(r.id).replace(/\D/g, '')) || 0)) + 1}`;
   history.testRuns.push({ id, testKey, result, at: new Date().toISOString(), by: await whoAmI() });
   await saveHistory(issue.projectKey, history);
   await syncGaps(issue.projectKey);

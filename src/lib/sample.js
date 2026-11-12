@@ -131,3 +131,42 @@ export function withKeys(history, keyOf) {
     testRuns: history.testRuns.map((r) => ({ ...r, testKey: k(r.testKey) })),
   };
 }
+
+/**
+ * Re-running Load demo data must not undo what the user did (issue #19).
+ * Existing changes, approvals and test runs are kept. If a demo work item was recreated with a new
+ * key, the old key is rewritten to the new one. Only sample items that are missing are added.
+ * -> { history, kept }
+ */
+export function mergeDemoHistory(existing, fresh) {
+  const hasData = (existing?.changes?.length ?? 0) + (existing?.testRuns?.length ?? 0) > 0;
+  if (!hasData) return { history: fresh, kept: false };
+  const moved = {};
+  for (const [ref, key] of Object.entries(fresh.keyOf ?? {})) {
+    const old = existing.keyOf?.[ref];
+    if (old && old !== key) moved[old] = key;
+  }
+  const k = (key) => moved[key] ?? key;
+  const old = {
+    changes: (existing.changes ?? []).map((c) => ({ ...c, issueKeys: (c.issueKeys ?? []).map(k) })),
+    agentSessions: (existing.agentSessions ?? []).map((x) => ({ ...x, issueKey: k(x.issueKey) })),
+    testRuns: (existing.testRuns ?? []).map((r) => ({ ...r, testKey: k(r.testKey) })),
+  };
+  const add = (have = [], next = [], id) => {
+    const ids = new Set(have.map(id));
+    return [...have, ...next.filter((x) => !ids.has(id(x)))];
+  };
+  return {
+    kept: true,
+    history: {
+      ...existing,
+      keyOf: fresh.keyOf,
+      source: existing.source && existing.source !== fresh.source ? existing.source : fresh.source,
+      changes: add(old.changes, fresh.changes, (c) => c.id),
+      agentSessions: add(old.agentSessions, fresh.agentSessions, (x) => `${x.issueKey}@${x.at}`),
+      // ponytail: test runs dedupe by ID. Sample runs are fixed at RUN-1 and RUN-2 and user runs
+      // take the next free number, so they cannot collide unless the sample grows.
+      testRuns: add(old.testRuns, fresh.testRuns, (r) => r.id),
+    },
+  };
+}
