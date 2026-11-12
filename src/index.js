@@ -3,7 +3,7 @@ import { Queue } from '@forge/events';
 import { kvs } from '@forge/kvs';
 import { randomUUID } from 'node:crypto';
 import { asUser, route, jira } from './atlassian.js';
-import { loadProject, saveHistory, saveConfig, syncGaps, trace, getIssue, projectSummary, labelledChanges, TYPES } from './data.js';
+import { loadProject, saveHistory, saveConfig, syncGaps, trace, getIssue, projectSummary, labelledChanges, historySource, TYPES } from './data.js';
 import { demoSetup, demoIssues, demoHistory, PROJECT_KEY, VALIDATOR_KEY } from './demo.js';
 import { evidenceRows, writeNarrative, answerQuestion, recordBody, ensureSpace, upsertPage, getPage, sha256 } from './record.js';
 import { DEMO_FIX_APPROVAL } from './lib/sample.js';
@@ -162,7 +162,7 @@ resolver.define('getProject', async ({ payload }) => {
     requirements: s.traces.map((t) => ({ key: t.issue.key, summary: t.issue.summary, url: t.issue.url, status: t.issue.status, gaps: t.gaps.length })),
     releases: [...new Set(s.history.changes.map((c) => c.release).filter(Boolean))].sort(),
     records: await recordStatus(s.config).catch(() => []),
-    historySource: s.history.source ?? null,
+    historySource: historySource(s.history),
   };
 });
 
@@ -201,13 +201,20 @@ resolver.define('generateRecord', async ({ payload }) => {
   return { jobId, pageId: page.id, url: page.url };
 });
 
-resolver.define('getJob', async ({ payload }) => (await kvs.get(`job:${String(payload.jobId)}`)) ?? { status: 'pending' });
+// Job IDs are UUIDs we created; anything else never reaches a storage key.
+const jobIdOf = (v) => {
+  const id = String(v ?? '');
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('Unknown job.');
+  return id;
+};
+
+resolver.define('getJob', async ({ payload }) => (await kvs.get(`job:${jobIdOf(payload.jobId)}`)) ?? { status: 'pending' });
 
 // Step 2: put the narrative into the page.
 resolver.define('finishRecord', async ({ payload }) => {
   const projectKey = projectOf(payload);
   const release = norm(payload.release);
-  const job = await kvs.get(`job:${String(payload.jobId)}`);
+  const job = await kvs.get(`job:${jobIdOf(payload.jobId)}`);
   if (job?.status !== 'done') throw new Error('The summary is not ready yet.');
   const summary = await projectSummary(projectKey);
   const rows = evidenceRows(summary, release);
