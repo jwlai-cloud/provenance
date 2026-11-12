@@ -5,8 +5,10 @@
 // AMP agent identities become source 0 once Atlassian publishes them.
 const AI = /\b(copilot|rovo ?dev|claude|cursor|codex|devin|gemini|chatgpt|openai)\b|\[bot\]|noreply@anthropic\.com/i;
 
-export const isAgent = (person) => !!person && AI.test(`${person.name ?? ''} ${person.email ?? ''}`);
-const emailOf = (p) => String(p?.email ?? '').toLowerCase();
+// A person is { name, email?, accountId?, type? }. Bitbucket hides emails, so approvers are
+// matched by Atlassian account ID; commit authors usually by email. Reviewer groups may list either.
+export const isAgent = (person) => !!person && (person.type === 'app_user' || AI.test(`${person.name ?? ''} ${person.email ?? ''}`));
+const idsOf = (p) => [p?.email, p?.accountId].filter(Boolean).map((x) => String(x).toLowerCase());
 const short = (sha) => String(sha ?? '').slice(0, 7);
 
 // Trailers: "Key: value" lines anywhere in the commit message.
@@ -56,13 +58,12 @@ export function label(change, agentSessions = []) {
 // commits, and whoever ran a linked agent session.
 export function runners(change, agentSessions = []) {
   const set = new Set();
-  if (change.author && !isAgent(change.author)) set.add(emailOf(change.author));
+  if (change.author && !isAgent(change.author)) idsOf(change.author).forEach((id) => set.add(id));
   for (const c of change.commits ?? []) {
     const marked = trailers(c.message).some((t) => t.key === 'agent-logs-url' || (['co-authored-by', 'assisted-by'].includes(t.key) && AI.test(t.value)));
-    if (marked && c.author && !isAgent(c.author)) set.add(emailOf(c.author));
+    if (marked && c.author && !isAgent(c.author)) idsOf(c.author).forEach((id) => set.add(id));
   }
-  for (const s of sessionsFor(change, agentSessions)) if (s.by) set.add(emailOf(s.by));
-  set.delete('');
+  for (const s of sessionsFor(change, agentSessions)) idsOf(s.by).forEach((id) => set.add(id));
   return set;
 }
 
@@ -81,7 +82,7 @@ export function checkChange({ change, riskControl, history, reviewerGroups = {} 
   const sessions = history.agentSessions ?? [];
   const ran = runners(change, sessions);
   const approvals = change.approvals ?? [];
-  const independent = approvals.filter((a) => !isAgent(a) && !ran.has(emailOf(a)));
+  const independent = approvals.filter((a) => !isAgent(a) && !idsOf(a).some((id) => ran.has(id)));
   const missing = [];
 
   if (!independent.length) {
@@ -111,7 +112,7 @@ export function checkChange({ change, riskControl, history, reviewerGroups = {} 
   }
 
   const group = (reviewerGroups[riskControl.riskClass] ?? []).map((e) => String(e).toLowerCase());
-  if (!independent.some((a) => group.includes(emailOf(a)))) {
+  if (!independent.some((a) => idsOf(a).some((id) => group.includes(id)))) {
     missing.push({
       code: 'qualified',
       text: independent.length
