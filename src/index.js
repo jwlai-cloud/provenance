@@ -11,6 +11,7 @@ import { makeTools } from './agent/tools.js';
 import { deps } from './agent/deps.js';
 import { onBitbucket, storePushes, storePullRequest, bitbucketSetup } from './webhook.js';
 import { agent, startEvidence, evidenceView } from './agent/run.js';
+import { defineTools, checkArgs } from '@codegeist/agent';
 
 export const agentStep = (event, context) => agent.step(event, context);
 export { liveEvals } from './agent/evals/live.js';
@@ -18,6 +19,7 @@ export { liveEvals } from './agent/evals/live.js';
 export { onBitbucket };
 
 const tools = makeTools(deps);
+const definedTools = defineTools(Object.values(tools));
 
 const resolver = new Resolver();
 const queue = new Queue({ key: 'prov-jobs' });
@@ -290,6 +292,9 @@ const viaTool = (tool) => {
   const args = Object.fromEntries(Object.keys(tool.schema.properties).filter((k) => input[k] != null && input[k] !== '').map((k) => [k, input[k]]));
   const missing = (tool.schema.required ?? []).filter((k) => !args[k]);
   if (missing.length) return { error: `Missing ${missing.join(', ')}.` };
+  // Same schema check as the agent runtime, so Rovo inputs meet the same patterns and enums.
+  const checked = checkArgs(definedTools.get(tool.name), args);
+  if (!checked.ok) return { error: checked.error };
   try {
     return { note: 'Cite the IDs in "cite" fields for every claim.', ...(await tool.run(args, rovoCtx)) };
   } catch (e) {

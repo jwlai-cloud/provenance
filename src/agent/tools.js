@@ -37,7 +37,7 @@ const changeIdOf = (s) => {
 // A model can pass a repository or other name as projectKey; only a real Jira project key counts,
 // else the work item's prefix, the run's project, or the demo project.
 // Read tools stay in the run's project: a key from another project (steered by text in a PR title or
-// commit) is refused. The runtime does not yet enforce schema patterns (hub #26), so this is checked here.
+// commit) is refused. Schema patterns check a key's shape; only code can check it belongs to the run.
 const inScope = (key, ctx) => {
   const k = issueKey(key);
   const project = ctx?.input?.projectKey && up(ctx.input.projectKey);
@@ -143,9 +143,9 @@ export function makeTools(deps) {
     description: 'List code changes in a project, filtered by authorship label (human, ai-authored, ai-assisted, unknown, or "ai" for any AI-written), component or topic, and release.',
     effect: 'read',
     schema: obj({
-      label: { type: 'string', enum: ['human', 'ai-authored', 'ai-assisted', 'unknown', 'ai'], description: 'Authorship label; ai means any AI-written change' },
+      label: { type: 'string', enum: ['human', 'ai-authored', 'ai-assisted', 'unknown', 'ai', 'Human', 'AI-authored', 'AI-assisted', 'Unknown', 'AI'], description: 'Authorship label; ai means any AI-written change' },
       component: { type: 'string', maxLength: 60, description: 'Component or topic word, e.g. Alarms' },
-      release: { type: 'string', pattern: '^[A-Za-z0-9._-]{1,20}$', description: 'Release, e.g. 2.3' },
+      release: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$', description: 'Release, e.g. 2.3' },
       projectKey: projectArg('Jira project key; defaults to PROV'),
     }),
     async run(args, ctx) {
