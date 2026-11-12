@@ -9,6 +9,11 @@ import { mapPullRequest } from './bitbucket.js';
 
 const ALGORITHMS = { sha256: 'sha256', sha512: 'sha512' };
 
+// Forge hands the web trigger the body without a trailing newline (seen on the dev site: a 461-byte
+// post arrived as 460 bytes). A sender that signs a body ending in "\n" is accepted too; the
+// signature still has to match the secret, so this widens nothing for someone without it.
+export const verifyDelivery = (secret, body, header) => verifySignature(secret, body, header) || verifySignature(secret, `${body}\n`, header);
+
 // -> true only for a well-formed signature that matches. Constant-time compare.
 export function verifySignature(secret, rawBody, header) {
   if (!secret || typeof rawBody !== 'string') return false;
