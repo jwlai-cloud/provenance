@@ -155,6 +155,29 @@ modules:
           type: string
           required: false
           description: Jira project key. Defaults to PROV.
+  webtrigger:
+    - key: prov-bitbucket-hook
+      function: bitbucket-hook
+      # static keeps the app eligible for Runs on Atlassian: the handler only picks an output.
+      response:
+        type: static
+        outputs:
+          - key: queued
+            statusCode: 202
+            contentType: text/plain
+            body: Queued
+          - key: ignored
+            statusCode: 202
+            contentType: text/plain
+            body: Event ignored
+          - key: unauthorized
+            statusCode: 401
+            contentType: text/plain
+            body: Signature missing or wrong
+          - key: bad-request
+            statusCode: 400
+            contentType: text/plain
+            body: Not a JSON POST
   consumer:
     - key: prov-job-consumer
       queue: prov-jobs
@@ -173,6 +196,8 @@ modules:
       handler: index.explainGapAction
     - key: action-find
       handler: index.findChangesAction
+    - key: bitbucket-hook
+      handler: index.onBitbucket
     - key: action-change
       handler: index.getChangeAction
     - key: action-runs

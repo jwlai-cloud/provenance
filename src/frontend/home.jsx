@@ -11,6 +11,7 @@ const App = () => {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [groups, setGroups] = useState({});
+  const [hook, setHook] = useState(null);
 
   const refresh = async () => {
     const p = await invoke('getProject', {});
@@ -75,6 +76,12 @@ const App = () => {
       const so = await invoke('signOff', { release });
       await refresh();
       setNotice({ title: `Release ${release} signed off`, lines: [`Page version ${so.version}, SHA-256 ${so.sha256.slice(0, 16)}…`] });
+    });
+
+  const showHook = () =>
+    run(async () => {
+      setStep('Getting the webhook address…');
+      setHook(await invoke('bitbucketSetup', {}));
     });
 
   const saveGroups = () =>
@@ -159,6 +166,27 @@ const App = () => {
             <Text>
               <Em>Source: {p.historySource}</Em>
             </Text>
+          )}
+
+          <Heading as="h4">Bitbucket</Heading>
+          <Text>Provenance reads Bitbucket through a webhook: Bitbucket sends each push and pull request event here, signed with a shared secret. Pull requests are linked to work items by keys in the title, branch or commit messages. Only events after the webhook is added are seen.</Text>
+          {!hook ? (
+            <Inline>
+              <Button isDisabled={!!step} onClick={showHook}>
+                Show webhook setup (Jira admins)
+              </Button>
+            </Inline>
+          ) : (
+            <Stack space="space.100">
+              <Text>In Bitbucket, open the repository's Repository settings, then Webhooks, then Add webhook:</Text>
+              <List type="ordered">
+                <ListItem>URL: {hook.url}</ListItem>
+                <ListItem>Secret: {hook.secret}</ListItem>
+                <ListItem>Triggers: Repository push, and Pull request Created, Updated, Approved, Approval removed, Merged.</ListItem>
+              </List>
+              <Text>Treat the secret like a password. Events without a matching signature are refused.</Text>
+              <Text>{hook.lastEvent ? `Last event: ${hook.lastEvent.eventKey} for ${hook.lastEvent.change} at ${String(hook.lastEvent.at).slice(0, 16)}` : 'No event received yet.'}</Text>
+            </Stack>
           )}
 
           <Heading as="h4">Change-control records</Heading>
