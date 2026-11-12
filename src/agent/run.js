@@ -3,6 +3,7 @@
 // every write; every step is in the run's trace.
 import { chat } from '@forge/llm';
 import { kvs } from '@forge/kvs';
+import { createHash } from 'node:crypto';
 import { Queue } from '@forge/events';
 import api from '@forge/api';
 import { createAgent, timelineRows } from '@codegeist/agent';
@@ -34,8 +35,11 @@ export const agent = createAgent({
   dailyCap: 50, // same per-install cap as the app's other model calls
 });
 
+// Storage keys allow only [a-zA-Z0-9:._ -#]: Bitbucket change IDs contain '/', so they are hashed.
+// Found on the dev site: the first real webhook PR (one-atlas-vzzq/pump-firmware-PR-1) could not start a run.
+const h = (s) => createHash('sha256').update(String(s)).digest('hex').slice(0, 32);
 const lastKey = (requirementKey) => `ev:last:${requirementKey}`;
-const doneKey = (requirementKey, changeId, gapKey) => `ev:gaps:${requirementKey}:${changeId}:${gapKey}`.slice(0, 450);
+const doneKey = (requirementKey, changeId, gapKey) => `ev:gaps:${requirementKey}:${h(`${changeId}\n${gapKey}`)}`;
 
 // Start a run for one change and requirement. startedBy is a resolver's context.accountId, or null
 // for runs the webhook starts (those use asApp only, and canApprove decides who approves).
@@ -50,7 +54,7 @@ export async function startEvidence({ changeId, requirementKey, projectKey, star
   if (last && ACTIVE.includes((await agent.get(last.runId))?.status)) return { runId: last.runId, existing: true };
   if (startedBy) {
     try {
-      await kvs.set(`ev:cool:${requirementKey}:${changeId}`.slice(0, 450), 1, { keyPolicy: 'FAIL_IF_EXISTS', ttl: { value: 10, unit: 'MINUTES' } });
+      await kvs.set(`ev:cool:${requirementKey}:${h(changeId)}`, 1, { keyPolicy: 'FAIL_IF_EXISTS', ttl: { value: 10, unit: 'MINUTES' } });
     } catch (e) {
       if (isTaken(e)) throw new Error(`The Evidence agent ran on ${changeId} in the last 10 minutes. Try again later.`);
       throw e;
