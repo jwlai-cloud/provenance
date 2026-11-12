@@ -1,0 +1,59 @@
+// The Evidence agent on Forge: one durable run per change and requirement (shared ADR 0008).
+// AI investigates and proposes; the three-condition rule decides; a project admin (QA/RA) approves
+// every write; every step is in the run's trace.
+import { chat } from '@forge/llm';
+import { kvs } from '@forge/kvs';
+import { Queue } from '@forge/events';
+import api from '@forge/api';
+import { createAgent, timelineRows } from '@codegeist/agent';
+import { asUser, route, jira } from '../atlassian.js';
+import { deps } from './deps.js';
+import { evidenceAgentConfig, goalFor, runsToStart } from './evidence.js';
+
+// QA/RA approval = may administer the run's Jira project. Called from resolvers, as that user.
+async function canApprove({ run }) {
+  try {
+    const res = await jira(asUser(), route`/rest/api/3/mypermissions?projectKey=${run.input.projectKey}&permissions=ADMINISTER_PROJECTS`);
+    return !!res?.permissions?.ADMINISTER_PROJECTS?.havePermission;
+  } catch {
+    return false;
+  }
+}
+
+export const agent = createAgent({
+  ...evidenceAgentConfig(deps),
+  chat,
+  kvs,
+  api,
+  queue: new Queue({ key: 'agent-steps' }),
+  canApprove,
+  dailyCap: 50, // same per-install cap as the app's other model calls
+});
+
+const lastKey = (requirementKey) => `ev:last:${requirementKey}`;
+const doneKey = (requirementKey, changeId, gapKey) => `ev:gaps:${requirementKey}:${changeId}:${gapKey}`.slice(0, 450);
+
+// Start a run for one change and requirement. startedBy is a resolver's context.accountId, or null
+// for runs the webhook starts (those use asApp only, and canApprove decides who approves).
+export async function startEvidence({ changeId, requirementKey, projectKey, startedBy = null }) {
+  const { runId } = await agent.start({ goal: goalFor(changeId, requirementKey), input: { changeId, requirementKey, projectKey }, startedBy });
+  await kvs.set(lastKey(requirementKey), { runId, changeId, startedBy, at: new Date().toISOString() });
+  return { runId };
+}
+
+// After a webhook change is stored: start runs where it has new gaps. The same gap set never starts twice.
+export async function startForChange(change, traces, projectKey) {
+  for (const { requirementKey, gapKey } of runsToStart(traces, change.id)) {
+    const key = doneKey(requirementKey, change.id, gapKey);
+    if (await kvs.get(key)) continue;
+    await kvs.set(key, 1);
+    await startEvidence({ changeId: change.id, requirementKey, projectKey });
+  }
+}
+
+export async function evidenceView(requirementKey) {
+  const last = await kvs.get(lastKey(requirementKey));
+  if (!last) return null;
+  const run = await agent.get(last.runId);
+  return { runId: last.runId, changeId: last.changeId, ...timelineRows(run, await agent.trace(last.runId)), answer: run?.answer ?? null };
+}

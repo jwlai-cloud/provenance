@@ -10,6 +10,9 @@ import { DEMO_FIX_APPROVAL } from './lib/sample.js';
 import { makeTools } from './agent/tools.js';
 import { deps } from './agent/deps.js';
 import { onBitbucket, storePushes, storePullRequest, bitbucketSetup } from './webhook.js';
+import { agent, startEvidence, evidenceView } from './agent/run.js';
+
+export const agentStep = (event, context) => agent.step(event, context);
 
 export { onBitbucket };
 
@@ -63,6 +66,37 @@ resolver.define('getPanel', async ({ context }) => {
   const t = await trace(key, { history, config });
   const records = issue.type === TYPES.requirement ? await recordStatus(config).catch(() => []) : [];
   return { kind: 'trace', ...t, records, isDemo, demoFix: isDemo ? DEMO_FIX_APPROVAL.changeId : null };
+});
+
+// ---------- Evidence agent ----------
+
+// Runs belong to a requirement; anyone who can open the work item may see its run.
+async function requirementOf(context) {
+  const issue = await getIssue(context.extension?.issue?.key);
+  if (issue.type !== TYPES.requirement) throw new Error('The Evidence agent runs on Requirement work items.');
+  return issue;
+}
+
+resolver.define('evidenceRun', async ({ context }) => evidenceView((await requirementOf(context)).key));
+
+resolver.define('startEvidence', async ({ payload, context }) => {
+  const issue = await requirementOf(context);
+  const t = await trace(issue.key);
+  const changeId = String(payload?.changeId ?? '');
+  if (!t.gaps.some((g) => g.changeId === changeId)) throw new Error(`${changeId} has no open gap on ${issue.key}.`);
+  await startEvidence({ changeId, requirementKey: issue.key, projectKey: issue.projectKey, startedBy: context.accountId });
+  return evidenceView(issue.key);
+});
+
+// Approve or reject a proposed write. The runtime checks canApprove (project admins) as this user.
+resolver.define('decideEvidence', async ({ payload, context }) => {
+  const issue = await requirementOf(context);
+  const view = await evidenceView(issue.key);
+  if (!view || view.runId !== payload?.runId) throw new Error('That run is not the current run for this requirement.');
+  const who = { accountId: context.accountId, ...(payload.approve ? {} : { reason: String(payload.reason ?? 'Rejected by QA/RA').slice(0, 300) }) };
+  if (payload.approve) await agent.approve(view.runId, String(payload.callId), who);
+  else await agent.reject(view.runId, String(payload.callId), who);
+  return evidenceView(issue.key);
 });
 
 resolver.define('recordTestRun', async ({ payload, context }) => {

@@ -28,3 +28,18 @@ export function evidenceAgentConfig(deps) {
     policy: () => false,
   };
 }
+
+export const goalFor = (changeId, requirementKey) =>
+  `Check change ${changeId} for requirement ${requirementKey}. Report whether it is sufficiently verified and propose what closes each gap.`;
+
+/**
+ * Which Evidence runs a change should start: one per requirement where the change has open gaps.
+ * `gapKey` names that gap set, so the same gaps never start a second run (cost and noise), while
+ * a new or different gap does. traces: [{ issue: { key }, gaps: [{ id, changeId }] }]
+ */
+export function runsToStart(traces, changeId) {
+  return traces
+    .map((t) => ({ requirementKey: t.issue.key, gapIds: t.gaps.filter((g) => g.changeId === changeId).map((g) => g.id).sort() }))
+    .filter((r) => r.gapIds.length)
+    .map(({ requirementKey, gapIds }) => ({ requirementKey, gapKey: gapIds.join(',') }));
+}

@@ -183,6 +183,9 @@ modules:
             contentType: text/plain
             body: Could not queue the event
   consumer:
+    - key: agent-steps-consumer
+      queue: agent-steps
+      function: agent-step
     - key: prov-job-consumer
       queue: prov-jobs
       function: run-job
@@ -191,6 +194,9 @@ modules:
       handler: index.handler
     - key: run-job
       handler: index.runJob
+      timeoutSeconds: 300
+    - key: agent-step
+      handler: index.agentStep
       timeoutSeconds: 300
     - key: validate-verified
       handler: index.validateVerified

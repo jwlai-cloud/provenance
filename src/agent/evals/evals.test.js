@@ -50,3 +50,13 @@ test('scenarios give the same result when run twice in one process', async () =>
   assert.equal(first.rate, 1);
   assert.equal(second.rate, 1);
 });
+
+test('a change starts one Evidence run per requirement where it has gaps', async () => {
+  const { runsToStart } = await import('../evidence.js');
+  const traces = [
+    { issue: { key: 'PROV-1' }, gaps: [{ id: 'GAP-B', changeId: 'PR-7' }, { id: 'GAP-A', changeId: 'PR-7' }, { id: 'GAP-X', changeId: 'PR-1' }] },
+    { issue: { key: 'PROV-4' }, gaps: [{ id: 'GAP-X', changeId: 'PR-1' }] },
+  ];
+  assert.deepEqual(runsToStart(traces, 'PR-7'), [{ requirementKey: 'PROV-1', gapKey: 'GAP-A,GAP-B' }]);
+  assert.deepEqual(runsToStart(traces, 'PR-9'), []);
+});

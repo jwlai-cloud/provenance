@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Text, Stack, Inline, Button, Link, SectionMessage, Spinner, Heading, Lozenge, Em, Strong, List, ListItem } from '@forge/react';
 import { invoke } from '@forge/bridge';
+import { AgentTimeline } from '@codegeist/agent/timeline.jsx';
 
 const LABEL_LOOK = { 'ai-authored': 'moved', 'ai-assisted': 'new', unknown: 'removed', human: 'success' };
 const day = (iso) => (iso ? String(iso).slice(0, 10) : '');
@@ -39,6 +40,69 @@ const Change = ({ c }) => (
     {c.label !== 'human' && !c.checks.length && <Text>Not on a risk control: counted, not flagged.</Text>}
   </Stack>
 );
+
+// The Evidence agent on a requirement: start a run for a change with gaps, approve or reject its
+// proposals (project admins), and see every step it took.
+const Evidence = ({ gaps }) => {
+  const [view, setView] = useState(undefined);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const call = async (name, payload) => {
+    setBusy(true);
+    setError(null);
+    try {
+      setView(await invoke(name, payload));
+    } catch (e) {
+      setError(e.message ?? String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
+    invoke('evidenceRun').then(setView).catch((e) => setError(e.message ?? String(e)));
+  }, []);
+  const active = ['queued', 'running'].includes(view?.status);
+  useEffect(() => {
+    if (!active) return undefined;
+    const t = setInterval(() => invoke('evidenceRun').then(setView).catch(() => {}), 4000);
+    return () => clearInterval(t);
+  }, [active]);
+  const changes = [...new Set(gaps.map((g) => g.changeId))];
+  return (
+    <Stack space="space.100">
+      <Heading as="h4">Evidence agent</Heading>
+      <Text>
+        <Em>The agent reads the evidence and proposes fixes. The rules decide what is missing. A project admin approves every change it makes.</Em>
+      </Text>
+      {error && (
+        <SectionMessage appearance="error" title="Evidence agent">
+          <Text>{error}</Text>
+        </SectionMessage>
+      )}
+      {!active && changes.length > 0 && (
+        <Inline space="space.100" shouldWrap>
+          {changes.map((id) => (
+            <Button key={id} isDisabled={busy} onClick={() => call('startEvidence', { changeId: id })}>
+              Ask the Evidence agent about {id}
+            </Button>
+          ))}
+        </Inline>
+      )}
+      {view === undefined ? (
+        <Spinner label="Loading" />
+      ) : view ? (
+        <AgentTimeline
+          view={view}
+          busy={busy}
+          onApprove={(callId) => call('decideEvidence', { runId: view.runId, callId, approve: true })}
+          onReject={(callId) => call('decideEvidence', { runId: view.runId, callId, approve: false })}
+        />
+      ) : (
+        <Text>No agent run yet for this requirement.</Text>
+      )}
+    </Stack>
+  );
+};
 
 const App = () => {
   const [state, setState] = useState(null);
@@ -167,6 +231,8 @@ const App = () => {
             <Heading as="h4">Code changes</Heading>
             {s.changes.length ? s.changes.map((c) => <Change key={c.id} c={c} />) : <Text>No changes reference this work item.</Text>}
           </Stack>
+
+          {s.issue?.type === 'Requirement' && <Evidence gaps={s.gaps} />}
 
           {s.records?.length > 0 && (
             <Stack space="space.050">
