@@ -25,6 +25,9 @@ async function ensureIssueTypes(user) {
     const found = all.find((t) => t.name === name && !t.scope);
     ids[name] = found ? found.id : (await jira(user, route`/rest/api/3/issuetype`, { body: { name, description: DESCRIPTIONS[name], type: 'standard' } })).id;
   }
+  // Task, if the site has it, for "run test" tasks the agent proposes (create_test_task).
+  const task = all.find((t) => t.name === 'Task' && !t.scope);
+  if (task) ids.Task = task.id;
   return ids;
 }
 

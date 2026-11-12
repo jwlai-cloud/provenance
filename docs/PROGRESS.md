@@ -45,3 +45,9 @@
 - Found: a Forge app cannot mix Bitbucket workspace scopes with Jira/Confluence site scopes (`forge lint`: "Workspace scopes can not be used with site scopes"). So the planned `requestBitbucket` reader cannot ship in this app. Options are in ADR 0006 (Proposed). Recommended: Bitbucket webhooks into a Jira web trigger.
 - Blocked: #5 needs the user's decision on ADR 0006 and a Bitbucket workspace with a test repo.
 - #19 fixed: re-running Load demo data keeps the user's approvals, test runs and reviewer groups when the demo work items are the same, and adds only missing sample items. Unit tested; deployed; not checked on the site (pane not signed in).
+
+## 2026-11-12 — session 3 (agent tools, #20)
+- Done: `src/agent/tools.js` defines 7 tools in the shared runtime's contract (hub `packages/shared/agent/README.md`): read `trace_requirement`, `explain_gap`, `find_changes`, `get_change`, `latest_test_runs`; write `request_qualified_review` (comment on the requirement naming the class reviewers), `create_test_task` (a Task linked to the test, or a comment on the test if the project has no Task type). Every item is registered with `ctx.cite`. Writes are idempotent by `ctx.idempotencyKey` and read back.
+- The Rovo actions now run the read tools (`get_change` and `latest_test_runs` are new actions). 33 tests pass. Deployed.
+- Not done: the runtime is not vendored yet, so no agent loop runs the tools; `request_qualified_review` can't request on the Bitbucket PR itself (ADR 0006); the PR diff is not available, so the safety-relevance judgement (#21) has no input yet.
+- Not checked on the site: the Browser pane for this session is not signed in.
