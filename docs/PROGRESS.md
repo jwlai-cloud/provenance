@@ -1,0 +1,38 @@
+# Provenance progress
+
+## 2026-11-12 — session 1 (MVP build)
+
+### Done (built, deployed, installed — not yet checked by hand)
+- Registered as `provenance` in Developer Space "Codegeist 2026" (`ari:cloud:ecosystem::app/eeb2b2b5-bf98-4f43-b0a3-96b6fd2806ab`).
+- Deployed to development, installed on Jira and Confluence at `one-atlas-vzzq.atlassian.net`.
+- Labelling and sufficiency rules in `src/lib/provenance.js`. 14 unit tests pass (`node --test "src/**/*.test.js"`), including the demo story and the "claims without a row ID are dropped" rule.
+- All shared state is in Jira project properties (`provenance-history`, `provenance-config`), not Forge storage, so Rovo actions work from either product (DDG ADR 0005). Forge storage only holds the LLM cache and narrative jobs.
+- Load demo data (global page "Provenance" in Jira apps): issue types Requirement, Risk Control, Test; a workflow with "Verified" and the validator on "Mark verified"; schemes; project PROV; 7 work items with links and `risk-class-X` labels; reviewer groups A–C; bundled change history (5 PRs, 1 Rovo Dev session, 2 test runs). Then checks and comments on work items with new gaps.
+- Issue panel: label with its source, per-change checks, gaps, risk controls and tests, record sign-off status. Test work items get "Record a passing/failing run". Demo button: "Dana Lee (Class C reviewer) approves PR-112".
+- `jira:workflowValidator` `prov-verified-validator`: blocks Requirement → Verified with the gap list. Fails closed if the check errors.
+- Rovo agent "Audit Prep" with Auditor mode prompt and actions `trace_requirement`, `explain_gap`, `find_changes`, `answer_audit_question` (Sonnet 5, uncited claims dropped). Packaged as `rovo:skill` `trace-regulated-changes` (deploy accepted it).
+- Change-control record: tables by code into Confluence space PROVDEMO, Opus 5 narrative in the async consumer citing row IDs, sign-off stores page version + SHA-256, panel and global page show "changed since sign-off".
+
+### Expected demo story
+- PR-112 on the blocked-tube risk control (Class C): commit author is an agent account (Claude Code) → ai-authored. Approved by Alex Kim (Class B only). Last test pass was before the merge. Two gaps: no passing test since merge, approver not in Class C reviewers.
+- Fix: Dana Lee approves (demo button) + record a passing run on the blocked-tube Test → gaps clear, "Mark verified" allowed.
+- Attribution coverage 80% (PR-120 has no commit author: unknown, not on a risk control, counted not flagged).
+
+### Not verified on the site (blocked)
+- Nothing has been run by hand yet. The built-in browser pane is on the id.atlassian.com sign-in page; the user has not signed in there yet.
+- Unproven API calls: `POST /rest/api/3/workflows/create` with `forge:expression-validator` (key taken from the resolver `localId`), project create with `issueTypeScheme` + `workflowScheme` and no template, issue type scheme create. If the validator cannot be added automatically, the loader says so and it must be added to "Mark verified" by hand.
+- Rovo agent visibility in Rovo Chat (Rovo must be active on the site).
+
+### Not done
+- Real Bitbucket reading.
+- SOX/DORA wording preset.
+
+### Next
+1. Sign in on the pane, run Load demo data, fix whatever the workflow/scheme calls reject.
+2. Walk the done list: flagged PR-112, blocked "Verified", fix, Auditor question, record + freeze.
+
+### Requests outside this folder
+- Add `apps/provenance` to root `package.json` workspaces. It resolves deps from the root `node_modules` today (DDG's hoisted ones), which works for deploy but is fragile.
+
+### Open questions
+- QA/RA advisor still to confirm the premise.
