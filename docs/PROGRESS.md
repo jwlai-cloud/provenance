@@ -58,3 +58,10 @@
 - Not checked: a real Bitbucket delivery, a signed post with the app's own secret (the secret is created from the setup screen, which needs the site sign-in in this session's pane), or the setup screen itself.
 - Still needed from the user: a Bitbucket workspace and test repo with admin access.
 - After the security review of PR 27: per-repository secrets, a repository-to-project allowlist, event key checked against the body, replay drop, one Bitbucket job at a time, slim stored commits with a size guard, hashed storage keys. 50 tests pass. Deployed and re-checked by curl.
+
+## 2026-11-12 — session 3 (site checks, verified on one-atlas-vzzq)
+- Fixed: workflow status references must be UUIDs (Jira answered "The reference verified is not a UUID").
+- Verified by hand: Load demo data creates PROV, 3 issue types, the workflow with the validator and the history; PROV-1 gets a gap comment; the panel shows labels with sources and 2 gaps; "Mark verified" is blocked with both reasons; Dana's demo approval plus a passing run on PROV-3 clear it and "Mark verified" succeeds; record for 2.3 generated in Confluence (Opus: 8 sentences kept, 0 dropped); sign-off stored (version 2, SHA-256) and shows "unchanged"; webhook setup screen shows URL and per-repo secret.
+- Verified by signed curl posts to the live trigger: push + merged PR are queued and stored; PROV-4 gets a gap comment for demo-ws/pump-firmware-PR-7 (ai-assisted, Claude trailer); a wrong event key and a replay are ignored; unsigned posts get 401.
+- Found: Forge drops a trailing newline from the web trigger body. The signature check now also accepts the body plus "\n" (still needs the secret). Checked live: a post signed with a trailing newline is queued; unsigned still 401.
+- Not checked: Audit Prep in Rovo Chat (#3), "changed since sign-off" after a page edit, a real Bitbucket delivery.

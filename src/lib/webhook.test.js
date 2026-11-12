@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { verifySignature, header, pushedCommits, pullRequestChange, mergeWebhookChange, projectsOf, claimedRepo, consistent, slimPullRequestPayload, slimCommit, fitHistory } from './webhook.js';
+import { verifySignature, verifyDelivery, header, pushedCommits, pullRequestChange, mergeWebhookChange, projectsOf, claimedRepo, consistent, slimPullRequestPayload, slimCommit, fitHistory } from './webhook.js';
 import { label, checkChange } from './provenance.js';
 
 test("Bitbucket's published signature test vector verifies", () => {
@@ -145,4 +145,23 @@ test('history is kept under the project property limit by dropping the oldest Bi
   assert.deepEqual(r.history.changes.map((c) => c.id), ['PR-101', 'b', 'c', 'd']);
   assert.equal(r.fits, true);
   assert.equal(fitHistory({ changes: [{ id: 'sample', pad: 'x'.repeat(40000) }] }).fits, false);
+});
+
+test('a body signed with a trailing newline still verifies after Forge strips it', () => {
+  const sent = '{"a":1}\n';
+  const sig = `sha256=${createHmac('sha256', 's3cret').update(sent).digest('hex')}`;
+  assert.equal(verifyDelivery('s3cret', '{"a":1}', sig), true);
+  assert.equal(verifyDelivery('other', '{"a":1}', sig), false);
+});
+
+test('the newline allowance is exactly one newline, and still needs the secret', () => {
+  const body = '{"a":1}';
+  const sign = (text, key = 's3cret') => `sha256=${createHmac('sha256', key).update(text).digest('hex')}`;
+  assert.equal(verifyDelivery('s3cret', body, sign(body)), true);
+  assert.equal(verifyDelivery('s3cret', body, sign(`${body}\n\n`)), false);
+  assert.equal(verifyDelivery('s3cret', body, sign(`${body} `)), false);
+  assert.equal(verifyDelivery('', body, sign(body, '')), false);
+  assert.equal(verifyDelivery(undefined, body, sign(body)), false);
+  assert.equal(verifyDelivery('s3cret', body, undefined), false);
+  assert.equal(verifyDelivery('s3cret', body, 'sha256=zz'), false);
 });
