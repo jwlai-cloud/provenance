@@ -7,6 +7,10 @@ import { loadProject, saveHistory, saveConfig, syncGaps, trace, getIssue, projec
 import { demoSetup, demoIssues, demoHistory, PROJECT_KEY, VALIDATOR_KEY } from './demo.js';
 import { evidenceRows, writeNarrative, answerQuestion, recordBody, ensureSpace, upsertPage, getPage, sha256 } from './record.js';
 import { DEMO_FIX_APPROVAL } from './lib/sample.js';
+import { makeTools } from './agent/tools.js';
+import { deps } from './agent/deps.js';
+
+const tools = makeTools(deps);
 
 const resolver = new Resolver();
 const queue = new Queue({ key: 'prov-jobs' });
@@ -223,48 +227,25 @@ export async function validateVerified(args) {
 
 // ---------- Rovo actions (ADR 0005) ----------
 
-const actionKey = (payload) => norm(payload?.key ?? payload?.issueKey).toUpperCase();
+// Rovo actions run the same read tools as the agent (shared ADR 0008). Rovo has no run, so a
+// citation token is the row ID itself. Only read tools are exposed to Rovo.
+const rovoCtx = { runId: 'rovo', callId: 'rovo', input: {}, idempotencyKey: 'rovo', cite: (id) => id, asApp: () => null, log: (m) => console.log(m) };
+const viaTool = (tool) => async (payload) => {
+  const args = Object.fromEntries(Object.keys(tool.schema.properties).filter((k) => payload?.[k] != null && payload[k] !== '').map((k) => [k, String(payload[k])]));
+  const missing = (tool.schema.required ?? []).filter((k) => !args[k]);
+  if (missing.length) return { error: `Missing ${missing.join(', ')}.` };
+  try {
+    return { note: 'Cite the IDs in "cite" fields for every claim.', ...(await tool.run(args, rovoCtx)) };
+  } catch (e) {
+    return { error: e.message };
+  }
+};
 
-export async function traceRequirementAction(payload) {
-  const key = actionKey(payload);
-  if (!key) return { error: 'Give a requirement work item key, e.g. PROV-1.' };
-  const t = await trace(key);
-  return {
-    note: 'Cite row IDs (issue keys, change IDs like PR-112, approval IDs like PR-112-A1, test run IDs like RUN-2, gap IDs) for every claim.',
-    requirement: t.issue,
-    riskControls: t.riskControls.map(({ testKeys, ...rc }) => rc),
-    changes: t.changes,
-    openGaps: t.gaps,
-  };
-}
-
-export async function explainGapAction(payload) {
-  const key = actionKey(payload);
-  if (!key) return { error: 'Give a requirement or risk control key.' };
-  const t = await trace(key);
-  return {
-    workItem: t.issue,
-    rule: 'An AI-authored, AI-assisted or unknown change on a risk control needs all three: (1) approval by a human who did not run the agent, (2) a linked test that passed after the change merged, (3) an approver in the reviewer group for the risk class.',
-    openGaps: t.gaps.map((g) => ({ ...g, change: t.changes.find((c) => c.id === g.changeId) })),
-    verdict: t.gaps.length ? 'Not sufficiently verified' : 'Sufficiently verified',
-  };
-}
-
-export async function findChangesAction(payload) {
-  // ponytail: defaults to the demo project. Ask for projectKey once teams use several projects.
-  const { history } = await loadProject(projectOf(payload));
-  const want = (v) => norm(v).toLowerCase();
-  const lbl = want(payload?.label);
-  const comp = want(payload?.component);
-  const rel = want(payload?.release);
-  const changes = labelledChanges(history).filter(
-    (c) =>
-      (!lbl || c.label === lbl || (lbl === 'ai' && c.label.startsWith('ai-'))) &&
-      (!comp || want(c.component).includes(comp) || want(c.title).includes(comp)) &&
-      (!rel || want(c.release) === rel),
-  );
-  return { count: changes.length, changes };
-}
+export const traceRequirementAction = viaTool(tools.trace_requirement);
+export const explainGapAction = viaTool(tools.explain_gap);
+export const findChangesAction = viaTool(tools.find_changes);
+export const getChangeAction = viaTool(tools.get_change);
+export const latestTestRunsAction = viaTool(tools.latest_test_runs);
 
 export async function answerAuditQuestionAction(payload) {
   const question = norm(payload?.question).slice(0, 1000);

@@ -37,6 +37,8 @@ modules:
         - trace_requirement
         - explain_gap
         - find_changes
+        - get_change
+        - latest_test_runs
         - answer_audit_question
       skills:
         - trace-regulated-changes
@@ -49,6 +51,8 @@ modules:
           - trace_requirement
           - explain_gap
           - find_changes
+          - get_change
+          - latest_test_runs
   action:
     - key: trace_requirement
       name: Trace requirement
@@ -119,6 +123,38 @@ modules:
           type: string
           required: false
           description: Jira project key. Defaults to PROV.
+    - key: get_change
+      name: Get change
+      function: action-change
+      actionVerb: GET
+      description: Read one code change in full - commits with authors and messages (AI trailers), approvals with times, merge time, linked work items, and its authorship label with evidence.
+      inputs:
+        changeId:
+          title: Change ID
+          type: string
+          required: true
+          description: Change ID, for example PR-112.
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Jira project key. Defaults to PROV.
+    - key: latest_test_runs
+      name: Latest test runs
+      function: action-runs
+      actionVerb: GET
+      description: List the recorded runs of a Test work item, newest first, with result and time.
+      inputs:
+        testKey:
+          title: Test work item key
+          type: string
+          required: true
+          description: Key of the Test work item, for example PROV-3.
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Jira project key. Defaults to PROV.
   consumer:
     - key: prov-job-consumer
       queue: prov-jobs
@@ -137,6 +173,10 @@ modules:
       handler: index.explainGapAction
     - key: action-find
       handler: index.findChangesAction
+    - key: action-change
+      handler: index.getChangeAction
+    - key: action-runs
+      handler: index.latestTestRunsAction
     - key: action-answer
       handler: index.answerAuditQuestionAction
 resources:
