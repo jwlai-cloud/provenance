@@ -45,7 +45,7 @@ const Change = ({ c }) => (
 // proposals (project admins), and see every step it took. State lives in App (one component with hooks).
 const Evidence = ({ gaps, view, busy, onStart, onDecide }) => {
   const changes = Array.from(new Set(gaps.map((g) => g.changeId)));
-  const active = view && ['queued', 'running'].includes(view.status);
+  const active = view && ['queued', 'running', 'awaiting_approval'].includes(view.status);
   return (
     <Stack space="space.100">
       <Heading as="h4">Evidence agent</Heading>
@@ -97,10 +97,15 @@ const App = () => {
   }, []);
 
   // Poll while the Evidence agent is working.
+  // Stops after 5 minutes, so a stuck run can't keep the panel polling.
   const agentActive = ['queued', 'running'].includes(state?.evidence?.status);
   useEffect(() => {
     if (!agentActive) return undefined;
-    const t = setInterval(() => invoke('getPanel').then(setState).catch(() => {}), 4000);
+    let ticks = 0;
+    const t = setInterval(() => {
+      if (++ticks > 75) return clearInterval(t);
+      invoke('getPanel').then(setState).catch(() => {});
+    }, 4000);
     return () => clearInterval(t);
   }, [agentActive]);
 

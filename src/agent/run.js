@@ -39,7 +39,25 @@ const doneKey = (requirementKey, changeId, gapKey) => `ev:gaps:${requirementKey}
 
 // Start a run for one change and requirement. startedBy is a resolver's context.accountId, or null
 // for runs the webhook starts (those use asApp only, and canApprove decides who approves).
+// One active run per requirement: a run still working or waiting for approval is returned, not replaced
+// (replacing it would hide its pending proposals). A person's start also takes a 10-minute cooldown per
+// requirement and change, so repeated clicks can't spend the daily model budget.
+const ACTIVE = ['queued', 'running', 'awaiting_approval'];
+const isTaken = (e) => e?.code === 'KEY_ALREADY_EXISTS' || e?.responseDetails?.status === 409 || /exist/i.test(String(e?.message));
+
 export async function startEvidence({ changeId, requirementKey, projectKey, startedBy = null }) {
+  const last = await kvs.get(lastKey(requirementKey));
+  if (last && ACTIVE.includes((await agent.get(last.runId))?.status)) return { runId: last.runId, existing: true };
+  if (startedBy) {
+    try {
+      await kvs.set(`ev:cool:${requirementKey}:${changeId}`.slice(0, 450), 1, { keyPolicy: 'FAIL_IF_EXISTS', ttl: { value: 10, unit: 'MINUTES' } });
+    } catch (e) {
+      if (isTaken(e)) throw new Error(`The Evidence agent ran on ${changeId} in the last 10 minutes. Try again later.`);
+      throw e;
+    }
+  }
+  // ponytail: a crash between start and this write leaves a run the panel doesn't show. It still ends
+  // within its budget, and its writes still wait for approval.
   const { runId } = await agent.start({ goal: goalFor(changeId, requirementKey), input: { changeId, requirementKey, projectKey }, startedBy });
   await kvs.set(lastKey(requirementKey), { runId, changeId, startedBy, at: new Date().toISOString() });
   return { runId };
@@ -47,11 +65,22 @@ export async function startEvidence({ changeId, requirementKey, projectKey, star
 
 // After a webhook change is stored: start runs where it has new gaps. The same gap set never starts twice.
 export async function startForChange(change, traces, projectKey) {
-  for (const { requirementKey, gapKey } of runsToStart(traces, change.id)) {
+  // ponytail: at most 3 runs per event; a change naming more requirements gets the rest by hand.
+  for (const { requirementKey, gapKey } of runsToStart(traces, change.id).slice(0, 3)) {
     const key = doneKey(requirementKey, change.id, gapKey);
-    if (await kvs.get(key)) continue;
-    await kvs.set(key, 1);
-    await startEvidence({ changeId: change.id, requirementKey, projectKey });
+    try {
+      // Claimed atomically: concurrent deliveries can't both start a run for the same gaps.
+      await kvs.set(key, 1, { keyPolicy: 'FAIL_IF_EXISTS', ttl: { value: 30, unit: 'DAYS' } });
+    } catch (e) {
+      if (isTaken(e)) continue;
+      throw e;
+    }
+    try {
+      await startEvidence({ changeId: change.id, requirementKey, projectKey });
+    } catch (e) {
+      await kvs.delete(key).catch(() => {}); // let a later event try again
+      console.warn(`evidence not started for ${change.id} on ${requirementKey}: ${e.message}`);
+    }
   }
 }
 

@@ -80,5 +80,6 @@
   - approve created PROV-8, linked to PROV-6, read back; reject was recorded and not retried;
   - the answer kept 5 cited claims and dropped 2 whose citations were not valid.
 - Fixed from that run: Jira admins can approve (the default scheme does not make them project admins); a repository name passed as projectKey falls back to the run's project; the prompt now says a proposal never closes a gap (the model had claimed it did).
-- Found: the UI bundle needs all state in the top-level component; the requirement panel takes 20 to 40 s to load on the dev site.
+- Found: the requirement panel takes 20 to 40 s to load on the dev site (it only starts loading once scrolled into view), which first looked like a blank panel.
+- After the security review of PR 30: writes are bound to the run's requirement, change, a risk class with an open approval gap and a test linked to a risk control with an open test gap; one active run per requirement; a 10-minute cooldown per person-started run; atomic webhook dedupe with retry on failure; the run's project wins over model-supplied keys; panel polling stops after 5 minutes.
 - Not done: the approver shows as an account ID in the shared timeline; no live eval yet.

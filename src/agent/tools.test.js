@@ -68,22 +68,22 @@ test('request_qualified_review names the Class C reviewers, reads back, and does
   const again = await tool.run({ requirementKey: 'PROV-1', changeId: 'PR-112', riskClass: 'C' }, ctx('c7'));
   assert.equal(again.repeated, true);
   assert.equal(d.comments.length, 1);
-  await assert.rejects(tool.run({ requirementKey: 'PROV-1', changeId: 'PR-112', riskClass: 'D' }, ctx('c8')), /No reviewers configured/);
+  await assert.rejects(tool.run({ requirementKey: 'PROV-1', changeId: 'PR-112', riskClass: 'D' }, ctx('c8')), /no open approval gap on a Class D/);
 });
 
 test('create_test_task creates one linked task, once', async () => {
   const d = fakeDeps();
   const tool = makeTools(d).create_test_task;
-  const r = await tool.run({ testKey: 'PROV-3', changeId: 'PR-112' }, ctx());
+  const r = await tool.run({ testKey: 'PROV-3', changeId: 'PR-112', requirementKey: 'PROV-1' }, ctx());
   assert.deepEqual(r.readBack, { summary: 'Run PROV-3 after PR-112 merged', status: 'To Do', linkedTo: 'PROV-3' });
-  await tool.run({ testKey: 'PROV-3', changeId: 'PR-112' }, ctx());
+  await tool.run({ testKey: 'PROV-3', changeId: 'PR-112', requirementKey: 'PROV-1' }, ctx());
   assert.equal(d.tasks.length, 1);
 });
 
 test('create_test_task comments on the test when the project has no Task type, and says so', async () => {
   const d = fakeDeps();
   d.taskType = false;
-  const r = await makeTools(d).create_test_task.run({ testKey: 'PROV-3', changeId: 'PR-112' }, ctx());
+  const r = await makeTools(d).create_test_task.run({ testKey: 'PROV-3', changeId: 'PR-112', requirementKey: 'PROV-1' }, ctx());
   assert.equal(r.taskKey, null);
   assert.equal(r.fallback, 'comment on the test');
   assert.match(r.readBack, /Run PROV-3 after PR-112 merged/);
@@ -92,7 +92,7 @@ test('create_test_task comments on the test when the project has no Task type, a
 
 test('IDs from the model are checked before they reach JQL or REST', async () => {
   const tools = makeTools(fakeDeps());
-  await assert.rejects(tools.create_test_task.run({ testKey: 'PROV-3', changeId: 'x" OR project = SECRET' }, ctx()), /Not a change ID/);
+  await assert.rejects(tools.create_test_task.run({ testKey: 'PROV-3', changeId: 'x" OR project = SECRET', requirementKey: 'PROV-1' }, ctx()), /Not a change ID/);
   await assert.rejects(tools.trace_requirement.run({ key: 'PROV-1/../../x' }, ctx()), /Not a work item key/);
 });
 
@@ -120,4 +120,14 @@ test('a non-Jira project key from the model falls back to the run project', asyn
   d.loadProject = async (k) => ((asked = k), load(k));
   await makeTools(d).get_change.run({ changeId: 'PR-118', projectKey: 'demo-ws/pump-firmware' }, { ...ctx(), input: { projectKey: 'PROV' } });
   assert.equal(asked, 'PROV');
+});
+
+test('writes are bound to the run: requirement, change, risk class and linked test', async () => {
+  const tools = makeTools(fakeDeps());
+  const run = { ...ctx('c9'), input: { requirementKey: 'PROV-1', changeId: 'PR-112', projectKey: 'PROV' } };
+  await assert.rejects(tools.request_qualified_review.run({ requirementKey: 'PROV-4', changeId: 'PR-112', riskClass: 'C' }, run), /This run is about PROV-1/);
+  await assert.rejects(tools.request_qualified_review.run({ requirementKey: 'PROV-1', changeId: 'PR-101', riskClass: 'C' }, run), /This run is about PR-112/);
+  await assert.rejects(tools.request_qualified_review.run({ requirementKey: 'PROV-1', changeId: 'PR-112', riskClass: 'A' }, run), /no open approval gap on a Class A/);
+  await assert.rejects(tools.create_test_task.run({ testKey: 'PROV-6', changeId: 'PR-112' }, run), /PROV-6 is not a test linked/);
+  assert.equal((await tools.create_test_task.run({ testKey: 'PROV-3', changeId: 'PR-112' }, run)).taskKey, 'PROV-50');
 });
