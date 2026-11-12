@@ -160,5 +160,10 @@ test('sample changes carry no URL, and a re-run removes old sample links', async
   const old = { ...fresh, changes: fresh.changes.map((c) => ({ ...c, url: 'https://bitbucket.org/pump-demo/firmware/pull-requests/1' })).concat({ id: 'acme/pump-PR-1', origin: 'bitbucket', url: 'https://x' }) };
   const { history } = mergeDemoHistory(old, fresh);
   assert.ok(history.changes.filter((c) => !c.origin).every((c) => c.url === null));
+  // Titles come back from the sample; approvals the user added stay.
+  const stale = { ...old, changes: old.changes.map((c) => (c.id === 'PR-112' ? { ...c, title: 'old title', approvals: [...c.approvals, { name: 'Dana Lee', email: 'dana.lee@pump.example', at: '2026-11-12T00:00:00Z' }] } : c)) };
+  const pr112 = mergeDemoHistory(stale, fresh).history.changes.find((c) => c.id === 'PR-112');
+  assert.equal(pr112.title, 'Faster blocked-tube detection');
+  assert.equal(pr112.approvals.length, 2);
   assert.equal(history.changes.find((c) => c.origin).url, 'https://x');
 });
