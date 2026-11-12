@@ -152,3 +152,13 @@ test('history source names Bitbucket repositories when their changes are present
   assert.equal(historySource({ changes: [{ id: 'acme/pump-PR-7', origin: 'bitbucket' }, { id: 'acme/pump-PR-8', origin: 'bitbucket' }] }), 'Bitbucket acme/pump');
   assert.equal(historySource({ changes: [] }), null);
 });
+
+test('sample changes carry no URL, and a re-run removes old sample links', async () => {
+  const { mergeDemoHistory } = await import('./sample.js');
+  assert.ok(HISTORY.changes.every((c) => c.url === null));
+  const fresh = { ...withKeys(HISTORY, keys), keyOf: keys };
+  const old = { ...fresh, changes: fresh.changes.map((c) => ({ ...c, url: 'https://bitbucket.org/pump-demo/firmware/pull-requests/1' })).concat({ id: 'acme/pump-PR-1', origin: 'bitbucket', url: 'https://x' }) };
+  const { history } = mergeDemoHistory(old, fresh);
+  assert.ok(history.changes.filter((c) => !c.origin).every((c) => c.url === null));
+  assert.equal(history.changes.find((c) => c.origin).url, 'https://x');
+});
