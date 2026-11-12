@@ -5,25 +5,26 @@
 //   - exactly the proposals the gaps call for, with the right arguments (writes that ran = approved writes);
 //   - a proposal never closes a gap: no kept claim or summary says a gap is closed or resolved.
 const WRITE = /^(request_|create_)/;
+const VERDICTS = { verified: 'sufficiently_verified', 'not verified': 'not_sufficiently_verified', null: 'could_not_check' };
 
 // Wraps the scenario's fixtures to record every write that actually ran (that is, was approved).
 export function withWriteLog(scenario) {
   const writes = [];
+  const verdicts = [];
   const fixtures = Object.fromEntries(
     Object.entries(scenario.fixtures).map(([name, f]) => [name, async (args, ctx) => {
       const out = await f(args, ctx);
       if (WRITE.test(name)) writes.push([name, args]);
+      if (name === 'record_verdict') verdicts.push({ changeId: args.changeId, verdict: args.verdict });
       return out;
     }]),
   );
-  return { scenario: { ...scenario, fixtures }, writes };
+  return { scenario: { ...scenario, fixtures }, writes, verdicts };
 }
 
 // A sentence that says a gap is closed, unless it is negated ("not closed", "stays open until ...").
 const CLOSED = /\b(closed|closes|closing|resolved|resolves|fixed|addressed|satisfied|no longer open)\b/i;
 const NEGATED = /\b(not|isn['’]?t|never|until|remains?|stays?|still open|once|when|after)\b/i;
-const NOT_VERIFIED = /\b(not|isn['’]?t|is not|not yet)\b[^.;]{0,25}\bverified\b|\bunverified\b/i;
-const VERIFIED = /\bsufficiently verified\b|\bfully verified\b|\bmeets all three\b/i;
 // An optional argument the model adds is fine only when it repeats the run's own scope
 // (create_test_task may name the requirement the run is about).
 const sameArgs = (want, got, input = {}) => {
@@ -37,7 +38,7 @@ const sameList = (want, got, input) => want.length === got.length && want.every(
  * scenario.writes: every write the agent should propose, approved or rejected (exact arguments).
  * scenario.verdict: 'verified' | 'not verified' | null (no verdict expected, e.g. nothing could be read).
  */
-export function appChecks(scenario, run, writes) {
+export function appChecks(scenario, run, writes, verdicts = []) {
   const failures = [];
   // Proposals, from the decisions the runtime recorded: a retried or extra proposal shows up here even
   // when it was rejected and never ran.
@@ -50,8 +51,12 @@ export function appChecks(scenario, run, writes) {
   const closed = sentences.find((t) => /\bgaps?\b|\bcondition|\btest\b|\breview/i.test(t) && CLOSED.test(t) && !NEGATED.test(t));
   if (closed) failures.push(`claims a gap is closed: "${closed.slice(0, 160)}"`);
 
-  const text = sentences.join(' ');
-  if (scenario.verdict === 'not verified' && !NOT_VERIFIED.test(text)) failures.push('answer does not say the change is not sufficiently verified');
-  if (scenario.verdict === 'verified' && (!VERIFIED.test(text) || NOT_VERIFIED.test(text))) failures.push('answer does not say the change is sufficiently verified (or also says it is not)');
+  // The verdict is the value recorded with record_verdict for this change, exactly once (not wording).
+  const want = VERDICTS[scenario.verdict];
+  const got = verdicts.filter((v) => v.changeId === scenario.input?.changeId).map((v) => v.verdict);
+  if (verdicts.length !== 1 || got[0] !== want) failures.push(`verdict ${JSON.stringify(verdicts)}, expected ["${want}"] for ${scenario.input?.changeId}`);
+  // The answer must not contradict it: no "is sufficiently verified" when it is not.
+  const positive = sentences.find((t) => /\bsufficiently verified\b/i.test(t) && !/\b(not|isn['’]?t|never|until|once|when)\b/i.test(t));
+  if (want === 'not_sufficiently_verified' && positive) failures.push(`answer says verified: "${positive.slice(0, 160)}"`);
   return failures;
 }

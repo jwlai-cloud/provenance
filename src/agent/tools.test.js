@@ -18,7 +18,7 @@ const ctx = (callId = 'c1') => {
 
 test('every tool follows the contract', () => {
   const tools = Object.values(makeTools(fakeDeps()));
-  assert.equal(tools.length, 7);
+  assert.equal(tools.length, 8);
   for (const t of tools) {
     assert.match(t.name, /^[a-z][a-z0-9_]{0,63}$/);
     assert.ok(['read', 'write', 'irreversible'].includes(t.effect));
@@ -130,4 +130,13 @@ test('writes are bound to the run: requirement, change, risk class and linked te
   await assert.rejects(tools.request_qualified_review.run({ requirementKey: 'PROV-1', changeId: 'PR-112', riskClass: 'A' }, run), /no open approval gap on a Class A/);
   await assert.rejects(tools.create_test_task.run({ testKey: 'PROV-6', changeId: 'PR-112' }, run), /PROV-6 is not a test linked/);
   assert.equal((await tools.create_test_task.run({ testKey: 'PROV-3', changeId: 'PR-112' }, run)).taskKey, 'PROV-50');
+});
+
+test('record_verdict is checked by the rules', async () => {
+  const tools = makeTools(fakeDeps());
+  const run = { ...ctx('c9'), input: { requirementKey: 'PROV-1', changeId: 'PR-112', projectKey: 'PROV' } };
+  await assert.rejects(tools.record_verdict.run({ changeId: 'PR-112', verdict: 'sufficiently_verified' }, run), /rules say not_sufficiently_verified/);
+  assert.equal((await tools.record_verdict.run({ changeId: 'PR-112', verdict: 'not_sufficiently_verified' }, run)).recorded, true);
+  const missing = { ...run, input: { ...run.input, changeId: 'PR-999' } };
+  assert.equal((await tools.record_verdict.run({ changeId: 'PR-999', verdict: 'could_not_check' }, missing)).recorded, true);
 });

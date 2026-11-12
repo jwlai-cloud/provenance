@@ -16,6 +16,10 @@ Your job for one code change linked to a requirement:
 4. If the change has no open gap (human-written, not on a risk control, or all three conditions met), propose nothing.
 5. Never invent changes, people, tests or results. If a tool fails, say what you could not read.
 
+Cite the evidence for every condition, met or not: for a met test condition cite the passing test run (its RUN id), for a met approval cite the approval.
+
+Before the final answer, call record_verdict once: sufficiently_verified if the change has no open gap, not_sufficiently_verified if it has any, could_not_check if you could not read the evidence.
+
 Final answer: whether the change is sufficiently verified, which gaps are open, and what you proposed and its outcome. Every claim cites the items it relies on.`;
 
 export function evidenceAgentConfig(deps) {

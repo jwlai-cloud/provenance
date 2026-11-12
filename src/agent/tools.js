@@ -270,5 +270,32 @@ export function makeTools(deps) {
     },
   };
 
-  return { trace_requirement, explain_gap, find_changes, get_change, latest_test_runs, request_qualified_review, create_test_task };
+  // The verdict as a fixed value, not wording: evals and the panel read this instead of parsing prose.
+  // The rules check it: a verdict that disagrees with the open gaps is refused, and the model must
+  // record the rules' verdict. No citation: it would only cite the model's own claim.
+  const record_verdict = {
+    name: 'record_verdict',
+    description:
+      'Record your verdict on the change, once, before the final answer: sufficiently_verified when the change has no open gap, not_sufficiently_verified when it has at least one, could_not_check when the change could not be found or read. The rules check the value.',
+    effect: 'read',
+    schema: obj({ changeId: str('Change ID the verdict is about'), verdict: { type: 'string', enum: ['sufficiently_verified', 'not_sufficiently_verified', 'could_not_check'], description: 'The verdict' } }, ['changeId', 'verdict']),
+    async run({ changeId, verdict }, ctx) {
+      const id = changeIdOf(changeId);
+      const requirement = ctx?.input?.requirementKey;
+      if (ctx?.input?.changeId && id !== ctx.input.changeId) throw new Error(`This run is about ${ctx.input.changeId}, not ${id}.`);
+      if (requirement) {
+        let rule = 'could_not_check';
+        try {
+          const t = await deps.trace(issueKey(requirement));
+          if (t.changes.some((c) => c.id === id)) rule = t.gaps.some((g) => g.changeId === id) ? 'not_sufficiently_verified' : 'sufficiently_verified';
+        } catch {
+          rule = 'could_not_check';
+        }
+        if (verdict !== rule) throw new Error(`The rules say ${rule} for ${id}, not ${verdict}. Record ${rule}.`);
+      }
+      return { changeId: id, verdict, recorded: true };
+    },
+  };
+
+  return { trace_requirement, explain_gap, find_changes, get_change, latest_test_runs, request_qualified_review, create_test_task, record_verdict };
 }
