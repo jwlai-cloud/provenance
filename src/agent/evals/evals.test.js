@@ -83,3 +83,42 @@ test('a change starts one Evidence run per requirement where it has gaps', async
   assert.deepEqual(runsToStart(traces, 'PR-7'), [{ requirementKey: 'PROV-1', gapKey: 'GAP-A,GAP-B' }]);
   assert.deepEqual(runsToStart(traces, 'PR-9'), []);
 });
+
+// Issue #43: PR 3's claim was kept although no run started (PR 2's run was still waiting for
+// approval), so PR 3 could never get a run.
+test('a change whose run could not start releases its claim, so a later event can start it', async () => {
+  const { startRunsForChange } = await import('../evidence.js');
+  const claims = new Set();
+  const store = {
+    claim: async (k) => (claims.has(k) ? false : (claims.add(k), true)),
+    release: async (k) => void claims.delete(k),
+  };
+  const traces = [{ issue: { key: 'PROV-1' }, gaps: [{ id: 'GAP-A', changeId: 'PR-3' }] }];
+  // Another run is active: start returns it instead of starting a new one.
+  const busy = await startRunsForChange({ traces, changeId: 'PR-3', ...store, start: async () => ({ runId: 'r-2', existing: true }) });
+  assert.deepEqual(busy, [{ requirementKey: 'PROV-1', started: false, reason: 'another run is active' }]);
+  assert.equal(claims.size, 0);
+  // Later, with no active run, the same gaps start a run and keep the claim.
+  const later = await startRunsForChange({ traces, changeId: 'PR-3', ...store, start: async () => ({ runId: 'r-3' }) });
+  assert.deepEqual(later, [{ requirementKey: 'PROV-1', started: true, runId: 'r-3' }]);
+  assert.equal(claims.size, 1);
+  // The same gaps again: claimed, so nothing starts twice.
+  const again = await startRunsForChange({ traces, changeId: 'PR-3', ...store, start: async () => assert.fail('must not start') });
+  assert.deepEqual(again, []);
+  // A start that throws also releases.
+  const failing = await startRunsForChange({ traces: [{ issue: { key: 'PROV-4' }, gaps: [{ id: 'GAP-B', changeId: 'PR-9' }] }], changeId: 'PR-9', ...store, start: async () => { throw new Error('boom'); } });
+  assert.equal(failing[0].started, false);
+  assert.equal(failing[0].reason, 'boom');
+  assert.equal(claims.size, 1);
+});
+
+test('a start that resolves without a run ID keeps its claim; a claim error propagates', async () => {
+  const { startRunsForChange } = await import('../evidence.js');
+  const claims = new Set();
+  const store = { claim: async (k) => (claims.has(k) ? false : (claims.add(k), true)), release: async (k) => void claims.delete(k) };
+  const traces = [{ issue: { key: 'PROV-1' }, gaps: [{ id: 'GAP-A', changeId: 'PR-5' }] }];
+  const r = await startRunsForChange({ traces, changeId: 'PR-5', ...store, start: async () => undefined });
+  assert.deepEqual(r, [{ requirementKey: 'PROV-1', started: true, runId: null }]);
+  assert.equal(claims.size, 1);
+  await assert.rejects(startRunsForChange({ traces: [{ issue: { key: 'PROV-1' }, gaps: [{ id: 'GAP-B', changeId: 'PR-6' }] }], changeId: 'PR-6', claim: async () => { throw new Error('storage down'); }, release: async () => {}, start: async () => ({}) }), /storage down/);
+});

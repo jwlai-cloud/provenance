@@ -48,3 +48,30 @@ export function runsToStart(traces, changeId) {
     .filter((r) => r.gapIds.length)
     .map(({ requirementKey, gapIds }) => ({ requirementKey, gapKey: gapIds.join(',') }));
 }
+
+/**
+ * Start Evidence runs for a stored change: at most 3, one per requirement with new gaps (issue #43).
+ * claim(key) -> true if this caller claimed the gap set; release(key) undoes it. A claim is kept only
+ * when a run really started: if another run on the requirement is still active, or the start fails, it
+ * is released so a later event (or the next sync) can start the run.
+ * -> [{ requirementKey, started, runId?, reason? }]
+ */
+export async function startRunsForChange({ traces, changeId, claim, release, start, keyOf = (r) => `${r.requirementKey}|${changeId}|${r.gapKey}` }) {
+  const out = [];
+  // ponytail: at most 3 runs per event; a change naming more requirements gets the rest by hand.
+  for (const r of runsToStart(traces, changeId).slice(0, 3)) {
+    const key = keyOf(r);
+    if (!(await claim(key))) continue;
+    try {
+      const res = await start(r);
+      if (res?.existing) {
+        await release(key);
+        out.push({ requirementKey: r.requirementKey, started: false, reason: 'another run is active' });
+      } else out.push({ requirementKey: r.requirementKey, started: true, runId: res?.runId ?? null });
+    } catch (e) {
+      await release(key);
+      out.push({ requirementKey: r.requirementKey, started: false, reason: e.message });
+    }
+  }
+  return out;
+}
