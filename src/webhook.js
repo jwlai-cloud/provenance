@@ -9,7 +9,7 @@ import { loadProject, saveHistory, syncGaps } from './data.js';
 import { startForChange } from './agent/run.js';
 import {
   verifyDelivery, header, sha, isRepoName, claimedRepo, pushedCommits, isPullRequestEvent, slimPullRequestPayload, consistent,
-  pullRequestChange, slimCommit, mergeWebhookChange, projectsOf, fitHistory,
+  pullRequestChange, slimCommit, mergeWebhookChange, projectsOf, fitHistory, commitsForPullRequest,
 } from './lib/webhook.js';
 
 export const HOOK_KEY = 'prov-bitbucket-hook';
@@ -62,10 +62,15 @@ export async function onBitbucket(request) {
 
 // ---------- Queue jobs ----------
 
-export async function storePushes({ pushes }) {
+export async function storePushes({ pushes, receivedAt }) {
   for (const p of pushes ?? []) {
-    // One key per commit, so two pushes to a branch cannot overwrite each other's list.
-    for (const c of p.commits) await kvs.set(`${branchPrefix(p.repo, p.branch)}${c.hash}`, c);
+    // One key per commit, so two pushes to a branch cannot overwrite each other's list. The first time a
+    // commit is seen on a branch is kept (seenAt): it tells inherited commits from a PR's own (#42).
+    for (const c of p.commits) {
+      const key = `${branchPrefix(p.repo, p.branch)}${c.hash}`;
+      const old = await kvs.get(key);
+      await kvs.set(key, { ...c, seenAt: old?.seenAt ?? receivedAt });
+    }
   }
 }
 
@@ -79,7 +84,9 @@ export async function storePullRequest({ eventKey, payload, receivedAt }) {
   const repo = payload.repository?.full_name;
   const setup = await kvs.get(repoKey(repo));
   const pr = payload.pullrequest;
-  const commits = await branchCommits(pr.source?.repository?.full_name ?? repo, pr.source?.branch?.name);
+  const source = await branchCommits(pr.source?.repository?.full_name ?? repo, pr.source?.branch?.name);
+  const destination = await branchCommits(pr.destination?.repository?.full_name ?? repo, pr.destination?.branch?.name);
+  const commits = commitsForPullRequest(source, destination, pr.created_on ?? receivedAt);
   const change = pullRequestChange({ eventKey, payload, commits, receivedAt });
   // A repo writes only to the Jira projects an admin connected it to.
   const projects = projectsOf(change, setup?.projectKeys ?? []);

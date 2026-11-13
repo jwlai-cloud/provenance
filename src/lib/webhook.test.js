@@ -165,3 +165,21 @@ test('the newline allowance is exactly one newline, and still needs the secret',
   assert.equal(verifyDelivery('s3cret', body, undefined), false);
   assert.equal(verifyDelivery('s3cret', body, 'sha256=zz'), false);
 });
+
+// Issue #42, with the commit shapes seen on the dev site: a new branch's first push also lists commits
+// it inherited from main, so PR 2 was labelled from PR 1's commit 8280838.
+test('a PR is labelled from its own commits, not ones already on the destination branch', async () => {
+  const { commitsForPullRequest } = await import('./webhook.js');
+  const ai = (hash, date, seenAt) => ({ hash, date, seenAt, message: 'x\n\nCo-Authored-By: Claude <noreply@anthropic.com>', author: { raw: 'Junwei Lai <j@x.test>', user: { type: 'user', display_name: 'Junwei Lai', account_id: 'acc:j' } } });
+  const plain = (hash, date, seenAt) => ({ ...ai(hash, date, seenAt), message: 'x' });
+  const source = [plain('28bf440c00', '2026-11-12T12:00:30Z'), ai('8280838d00', '2026-11-12T12:23:46Z'), plain('31e42e4f00', '2026-11-13T04:14:51Z')];
+  // On main: PR 1's commit arrived with PR 1's merge (before PR 3 was created); PR 3's own commit only arrives with its merge.
+  const main = [ai('8280838d00', '2026-11-12T12:23:46Z', '2026-11-12T12:36:36Z'), plain('31e42e4f00', '2026-11-13T04:14:51Z', '2026-11-13T04:15:18Z')];
+  const own = commitsForPullRequest(source, main, '2026-11-13T04:15:07Z');
+  assert.deepEqual(own.map((c) => c.hash), ['28bf440c00', '31e42e4f00']);
+  const pr = { id: 3, title: 'new.txt edited online with Bitbucket PROV-2', state: 'MERGED', author: { type: 'user', display_name: 'Junwei Lai', account_id: 'acc:j' }, source: { branch: { name: 'b' } }, destination: { branch: { name: 'main' } }, created_on: '2026-11-13T04:15:07Z', updated_on: '2026-11-13T04:15:18Z', participants: [] };
+  const change = pullRequestChange({ eventKey: 'pullrequest:fulfilled', payload: { pullrequest: pr, repository }, commits: own, receivedAt: '2026-11-13T04:15:18Z' });
+  assert.equal(label(change).label, 'human');
+  // Commits stored before this fix have no seenAt: if they are on the destination, they count as older.
+  assert.deepEqual(commitsForPullRequest(source, [{ ...main[0], seenAt: undefined }], '2026-11-13T04:15:07Z').map((c) => c.hash), ['28bf440c00', '31e42e4f00']);
+});
