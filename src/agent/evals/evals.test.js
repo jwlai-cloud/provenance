@@ -120,5 +120,5 @@ test('a start that resolves without a run ID keeps its claim; a claim error prop
   const r = await startRunsForChange({ traces, changeId: 'PR-5', ...store, start: async () => undefined });
   assert.deepEqual(r, [{ requirementKey: 'PROV-1', started: true, runId: null }]);
   assert.equal(claims.size, 1);
-  await assert.rejects(startRunsForChange({ traces, changeId: 'PR-6', claim: async () => { throw new Error('storage down'); }, release: async () => {}, start: async () => ({}) }), /storage down/);
+  await assert.rejects(startRunsForChange({ traces: [{ issue: { key: 'PROV-1' }, gaps: [{ id: 'GAP-B', changeId: 'PR-6' }] }], changeId: 'PR-6', claim: async () => { throw new Error('storage down'); }, release: async () => {}, start: async () => ({}) }), /storage down/);
 });
