@@ -101,3 +101,14 @@
 - Rovo prompt: never build a URL; changes without a link are cited as plain text (the model had made up Jira links for change IDs).
 - Re-checked after the prompt change: sample changes are cited as plain text; the only "Can't find link" left is for the signed curl test PRs from the made-up repo demo-ws/pump-firmware (dev site only; a judge's install never has them).
 - Read tools refuse keys from outside the run's project, and writes refuse requirement or test keys outside it (the runtime does not enforce schema patterns yet, hub #26). The record step says Confluence must be connected instead of failing with an API error.
+
+## 2026-11-13 — live eval and the first real auto-start
+- **Live eval (score of record): 8/10**, one paid run on runtime 34b59ff (main 1845770), about $0.65, no re-run. Failures:
+  - Scenario 3 (AI-assisted change that meets all three conditions): the closed-gap check fired on "the trace shows this check as satisfied (ok: true, no missing conditions)". The change has no gap, so this is most likely a false positive in our check, but it counts as a fail.
+  - Scenario 4 (human-written change): the answer was not grounded and did not cite PR-101. A real failure.
+  - All six gap scenarios passed, including scenario 8's RUN-3 citation (fixed through the prompt) and the rejection path. Up from 4/10 on 2026-11-12.
+- **Real Bitbucket auto-start confirmed.** The user merged "PROV-2 Log every blocked-tube stop" (one-atlas-vzzq/pump-firmware PR 2) after updating the webhook URL and secret. `pullrequest:created` started Evidence run 2jy52y58wvdm0 8 seconds later with no hand start. It read the trace and the change, proposed a Class C review request (no test task, because the PR was not merged yet), recorded not_sufficiently_verified, and is waiting for approval. About $0.06 so far. Gap comments on PROV-1: "opened" on creation, "changed" after the merge.
+- **Found, not fixed:**
+  - Attribution looks wrong for webhook PRs: PR 2 and PR 3 show their label set by commit 8280838, which is PR 1's commit. The branch commit lookup (a storage query by key prefix) probably returns commits from other branches. Needs a check of Forge storage key-prefix queries and a test.
+  - PR 3 got no run: PR 2's run was still waiting for approval (one active run per requirement), and PR 3's dedupe claim was taken anyway, so it will not start later. The claim should be released when no run starts.
+  - The model first passed the repo name as projectKey to get_change. The schema refused it and the model retried, costing one step.
