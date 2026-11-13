@@ -169,3 +169,21 @@ export function fitHistory(history, maxChars = 30_000) {
   }
   return { history: { ...history, changes }, evicted, fits: size() <= maxChars };
 }
+
+/**
+ * The PR's own commits (issue #42). A new branch's first push lists commits it inherited from the
+ * destination branch, so those are dropped: a commit already seen on the destination branch before the
+ * PR was created is not part of the PR. The PR's own commits reach the destination only when it merges,
+ * which is after it was created, so they stay. Commits stored before seenAt existed count as older.
+ */
+export function commitsForPullRequest(sourceCommits, destinationCommits, createdOn) {
+  const created = Date.parse(createdOn);
+  // Without a usable creation time nothing can be told apart: keep every source commit.
+  if (Number.isNaN(created)) return sourceCommits ?? [];
+  const inherited = new Set(
+    (destinationCommits ?? [])
+      .filter((c) => !c.seenAt || !(Date.parse(c.seenAt) >= created))
+      .map((c) => c.hash),
+  );
+  return (sourceCommits ?? []).filter((c) => !inherited.has(c.hash));
+}
