@@ -183,3 +183,18 @@ test('a PR is labelled from its own commits, not ones already on the destination
   // Commits stored before this fix have no seenAt: if they are on the destination, they count as older.
   assert.deepEqual(commitsForPullRequest(source, [{ ...main[0], seenAt: undefined }], '2026-11-13T04:15:07Z').map((c) => c.hash), ['28bf440c00', '31e42e4f00']);
 });
+
+test('commit filtering keeps everything without a usable creation time, and a PR with no own commits is unknown', async () => {
+  const { commitsForPullRequest } = await import('./webhook.js');
+  const src = [{ hash: 'aaaaaaa1' }, { hash: 'bbbbbbb2' }];
+  const dst = [{ hash: 'aaaaaaa1', seenAt: '2026-01-01T00:00:00Z' }];
+  assert.deepEqual(commitsForPullRequest(src, dst, undefined).length, 2);
+  assert.deepEqual(commitsForPullRequest(src, dst, 'not a date').length, 2);
+  // Seen on the destination at the exact creation time counts as the PR's own.
+  assert.equal(commitsForPullRequest(src, [{ hash: 'aaaaaaa1', seenAt: '2026-11-13T04:15:07Z' }], '2026-11-13T04:15:07Z').length, 2);
+  // Every commit already on the destination: no own commits, so the label is unknown, not human.
+  const none = commitsForPullRequest(src, src.map((c) => ({ ...c, seenAt: '2026-01-01T00:00:00Z' })), '2026-11-13T04:15:07Z');
+  assert.equal(none.length, 0);
+  const pr = { id: 4, title: 'PROV-2 x', state: 'MERGED', author: { type: 'user', display_name: 'J', account_id: 'acc:j' }, source: { branch: { name: 'b' } }, destination: { branch: { name: 'main' } }, created_on: '2026-11-13T04:15:07Z', updated_on: '2026-11-13T04:16:00Z', participants: [] };
+  assert.equal(label(pullRequestChange({ eventKey: 'pullrequest:fulfilled', payload: { pullrequest: pr, repository }, commits: none, receivedAt: 'x' })).label, 'unknown');
+});

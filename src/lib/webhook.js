@@ -178,6 +178,8 @@ export function fitHistory(history, maxChars = 30_000) {
  */
 export function commitsForPullRequest(sourceCommits, destinationCommits, createdOn) {
   const created = Date.parse(createdOn);
+  // Without a usable creation time nothing can be told apart: keep every source commit.
+  if (Number.isNaN(created)) return sourceCommits ?? [];
   const inherited = new Set(
     (destinationCommits ?? [])
       .filter((c) => !c.seenAt || !(Date.parse(c.seenAt) >= created))
