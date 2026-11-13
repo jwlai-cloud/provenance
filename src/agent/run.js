@@ -9,7 +9,7 @@ import api from '@forge/api';
 import { createAgent, timelineRows } from '@codegeist/agent';
 import { asUser, route, jira } from '../atlassian.js';
 import { deps } from './deps.js';
-import { evidenceAgentConfig, goalFor, runsToStart } from './evidence.js';
+import { evidenceAgentConfig, goalFor, startRunsForChange } from './evidence.js';
 
 // QA/RA approval = may administer the run's Jira project (or Jira). Called from resolvers, as that user.
 async function canApprove({ run }) {
@@ -69,23 +69,25 @@ export async function startEvidence({ changeId, requirementKey, projectKey, star
 
 // After a webhook change is stored: start runs where it has new gaps. The same gap set never starts twice.
 export async function startForChange(change, traces, projectKey) {
-  // ponytail: at most 3 runs per event; a change naming more requirements gets the rest by hand.
-  for (const { requirementKey, gapKey } of runsToStart(traces, change.id).slice(0, 3)) {
-    const key = doneKey(requirementKey, change.id, gapKey);
-    try {
-      // Claimed atomically: concurrent deliveries can't both start a run for the same gaps.
-      await kvs.set(key, 1, { keyPolicy: 'FAIL_IF_EXISTS', ttl: { value: 30, unit: 'DAYS' } });
-    } catch (e) {
-      if (isTaken(e)) continue;
-      throw e;
-    }
-    try {
-      await startEvidence({ changeId: change.id, requirementKey, projectKey });
-    } catch (e) {
-      await kvs.delete(key).catch(() => {}); // let a later event try again
-      console.warn(`evidence not started for ${change.id} on ${requirementKey}: ${e.message}`);
-    }
-  }
+  const results = await startRunsForChange({
+    traces,
+    changeId: change.id,
+    keyOf: (r) => doneKey(r.requirementKey, change.id, r.gapKey),
+    // Claimed atomically: concurrent deliveries can't both start a run for the same gaps.
+    claim: async (key) => {
+      try {
+        await kvs.set(key, 1, { keyPolicy: 'FAIL_IF_EXISTS', ttl: { value: 30, unit: 'DAYS' } });
+        return true;
+      } catch (e) {
+        if (isTaken(e)) return false;
+        throw e;
+      }
+    },
+    release: (key) => kvs.delete(key).catch(() => {}),
+    start: ({ requirementKey }) => startEvidence({ changeId: change.id, requirementKey, projectKey }),
+  });
+  for (const r of results.filter((x) => !x.started)) console.warn(`evidence not started for ${change.id} on ${r.requirementKey}: ${r.reason}`);
+  return results;
 }
 
 export async function evidenceView(requirementKey) {
