@@ -83,10 +83,16 @@ export async function startForChange(change, traces, projectKey) {
         throw e;
       }
     },
-    release: (key) => kvs.delete(key).catch(() => {}),
+    // A failed release would leave the change unable to start for 30 days: say so.
+    release: (key) => kvs.delete(key).catch((e) => console.warn(`evidence claim not released (${key}): ${e.message}`)),
     start: ({ requirementKey }) => startEvidence({ changeId: change.id, requirementKey, projectKey }),
   });
-  for (const r of results.filter((x) => !x.started)) console.warn(`evidence not started for ${change.id} on ${r.requirementKey}: ${r.reason}`);
+  // A busy requirement is expected (one active run each): the change gets a run on its next event or by hand.
+  for (const r of results.filter((x) => !x.started)) {
+    const line = `evidence not started for ${change.id} on ${r.requirementKey}: ${r.reason}`;
+    if (r.reason === 'another run is active') console.log(line);
+    else console.warn(line);
+  }
   return results;
 }
 

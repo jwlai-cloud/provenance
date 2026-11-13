@@ -108,5 +108,17 @@ test('a change whose run could not start releases its claim, so a later event ca
   // A start that throws also releases.
   const failing = await startRunsForChange({ traces: [{ issue: { key: 'PROV-4' }, gaps: [{ id: 'GAP-B', changeId: 'PR-9' }] }], changeId: 'PR-9', ...store, start: async () => { throw new Error('boom'); } });
   assert.equal(failing[0].started, false);
+  assert.equal(failing[0].reason, 'boom');
   assert.equal(claims.size, 1);
+});
+
+test('a start that resolves without a run ID keeps its claim; a claim error propagates', async () => {
+  const { startRunsForChange } = await import('../evidence.js');
+  const claims = new Set();
+  const store = { claim: async (k) => (claims.has(k) ? false : (claims.add(k), true)), release: async (k) => void claims.delete(k) };
+  const traces = [{ issue: { key: 'PROV-1' }, gaps: [{ id: 'GAP-A', changeId: 'PR-5' }] }];
+  const r = await startRunsForChange({ traces, changeId: 'PR-5', ...store, start: async () => undefined });
+  assert.deepEqual(r, [{ requirementKey: 'PROV-1', started: true, runId: null }]);
+  assert.equal(claims.size, 1);
+  await assert.rejects(startRunsForChange({ traces, changeId: 'PR-6', claim: async () => { throw new Error('storage down'); }, release: async () => {}, start: async () => ({}) }), /storage down/);
 });

@@ -67,7 +67,7 @@ export async function startRunsForChange({ traces, changeId, claim, release, sta
       if (res?.existing) {
         await release(key);
         out.push({ requirementKey: r.requirementKey, started: false, reason: 'another run is active' });
-      } else out.push({ requirementKey: r.requirementKey, started: true, runId: res.runId });
+      } else out.push({ requirementKey: r.requirementKey, started: true, runId: res?.runId ?? null });
     } catch (e) {
       await release(key);
       out.push({ requirementKey: r.requirementKey, started: false, reason: e.message });
