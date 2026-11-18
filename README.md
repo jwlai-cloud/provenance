@@ -61,7 +61,7 @@ forge logs -e development --since 15m
 ```
 
 - A scope change is a major version. Add `--approve MAJOR_VERSION_RULE` to `forge deploy`, then upgrade both installs.
-- Every model call costs money; there is no free allowance. The cap is 50 calls per install per day (`src/record.js`).
+- Every model call costs money; there is no free allowance. The cap is 50 calls per install per day (`src/lib/cap.js`). To change it, set the Forge variable `LLM_DAILY_CAP` and deploy again, for example `forge variables set -e development LLM_DAILY_CAP 0`. 0 turns model calls off.
 - `vendor/llm` is a copy of the `@forge/llm` wrapper shared by our four apps. Its source is in the team hub repo; do not edit the copy here.
 
 ## Where things are
