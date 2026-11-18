@@ -4,36 +4,41 @@ Prove how AI-written code was checked, before the auditor asks.
 
 Provenance labels every code change linked to a requirement as human, AI-assisted, AI-authored or unknown, and shows which evidence set the label. AI-written or unknown changes on a risk control need three things before the requirement can be marked "Verified": approval by a human who did not run the agent, a linked test that passed after the merge, and a reviewer qualified for the risk class. See `docs/PRD.md` and `docs/adr/`.
 
-> Status: these steps have not yet been walked end to end on a site. See `docs/PROGRESS.md`.
+> Status: each step was done by hand on our dev site (12–13 Nov 2026), though not in one sitting in this order. Not checked yet: "changed since sign-off" after editing the record page, and the whole walk on a clean site by someone outside the team (#12). See `docs/PROGRESS.md`.
 
 ## Try it (judge steps)
 
-You need a Jira and Confluence Cloud site where you are a site admin, with Rovo turned on for step 7. Use a test site: the demo adds site-wide items (see step 2).
+You need a Jira and Confluence Cloud site where you are a site admin, with Rovo turned on for step 8. Use a test site: the demo adds site-wide items (see step 2).
 
-1. **Install** the app on Jira from the sharing link given on our Devpost entry. Step 6 (the change-control record) also needs the app added to Confluence on the same site. It is one installation that both products share. Without Confluence, everything else works and step 6 says what is missing.
+1. **Install** the app on Jira from the sharing link given on our Devpost entry. Step 7 (the change-control record) also needs the app added to Confluence on the same site. It is one installation that both products share. Without Confluence, everything else works and step 7 says what is missing.
 2. **Load demo data.** In Jira, open **Apps → Provenance** and click **Load demo data**. It creates:
    - project **PROV**, a small insulin pump, with Requirement, Risk Control and Test work items;
    - a Requirement workflow whose "Mark verified" transition is guarded by Provenance;
    - reviewer groups per risk class, and a sample change history (commits, pull requests, approvals, test runs).
 
-   It also adds site-wide items: the issue types Requirement, Risk Control and Test (existing types with these names are reused), the workflow "Provenance requirement workflow (demo)" and its workflow scheme. Step 6 adds the Confluence space PROVDEMO.
+   It also adds site-wide items: the issue types Requirement, Risk Control and Test (existing types with these names are reused), the workflow "Provenance requirement workflow (demo)" and its workflow scheme. Step 7 adds the Confluence space PROVDEMO.
 
    Running it again keeps approvals, test runs and reviewer groups you changed, and only adds missing sample items. If the page says the validator could not be added, add **Provenance verification check** to the "Mark verified" transition by hand (Project settings → Workflows).
 
    The page then shows attribution coverage (80%) and every change with its label.
-3. **See the flagged change.** Open the requirement **"Pump stops insulin when the tube is blocked"**. It has a comment from Provenance. Open the **Provenance** panel from the apps button under the title. Change PR-112 is AI-authored (its commit author is an agent account). Two checks are missing:
+3. **See the flagged change.** Open the requirement **"Pump stops insulin when the tube is blocked"**. It has a comment from Provenance. Open the **Provenance** panel from the apps button under the title. The panel can take up to half a minute to load, and loads once it is scrolled into view. Change PR-112 is AI-authored (its commit author is an agent account). Two checks are missing (Provenance calls each missing check a *gap*):
    - no passing test since the change merged;
    - the approver is not in the Class C reviewers.
 4. **Try to verify it.** Move the requirement to **Verified** ("Mark verified"). Jira blocks the move and lists the same reasons.
-5. **Close the gaps.**
-   - In the panel, click **Demo: Dana Lee (Class C reviewer) approves PR-112**. Reading approvals from Bitbucket is planned, not built.
+5. **Ask the Evidence agent** (do this before step 6, while the gaps are open). In the same panel, the **Evidence agent** section has **Ask the Evidence agent about PR-112**. The agent reads the requirement, its risk controls, tests and changes. Provenance's rules, not the model, decide what is missing. The agent then proposes a fix for each gap:
+   - a comment on the requirement that names the qualified reviewers for the risk class;
+   - a Jira task, linked to the test, to run the test again (or a comment on the test if the project has no Task type).
+
+   Each proposal waits for a project or Jira admin to click **Approve** or **Reject**. Approving creates that comment or task on your site. Approving doesn't close a gap: step 6 does. The timeline shows every step the agent took. Each run makes a few model calls.
+6. **Close the gaps.**
+   - In the panel, click **Demo: Dana Lee (Class C reviewer) approves PR-112**. In real use, approvals come from Bitbucket through the webhook (see Connect Bitbucket).
    - Open the linked Test work item ("Blocked-tube test…") and click **Record a passing run** in its Provenance panel.
 
    Back on the requirement, the panel shows no gaps. "Mark verified" now works.
-6. **Generate the record.** On **Apps → Provenance**, click **Generate record** for release 2.3. Provenance builds the change-control record in Confluence: trace matrix, changes with their labels, approvals, test runs, open gaps and reviewer groups. Claude Opus 5 then writes the summary, which can take a few minutes. Every sentence cites row IDs, and any sentence without evidence is dropped. Click **Sign off**. Edit the Confluence page, and the Provenance page and panel show **changed since sign-off**.
-7. **Ask the auditor's question.** Open Rovo Chat, choose **Browse agents**, enable **Audit Prep**, and paste: *"Show every AI-written change to alarm handling in release 2.3 and how each was verified."* Each claim in the answer cites the row IDs behind it (work items, changes such as PR-112, approvals such as PR-112-A1, test runs such as RUN-2, gaps), with links for work items. Expect two changes: PR-112 (AI-authored, the commit author is an agent account) and PR-118 (AI-assisted, a Copilot co-author trailer), with how each was verified.
+7. **Generate the record.** On **Apps → Provenance**, click **Generate record** for release 2.3. Provenance builds the change-control record in Confluence: trace matrix, changes with their labels, approvals, test runs, open gaps and reviewer groups. Claude Opus 5 then writes the summary, which can take a few minutes. Every sentence cites row IDs, and any sentence without evidence is dropped. Click **Sign off**. Edit the Confluence page, and the Provenance page and panel show **changed since sign-off**.
+8. **Ask the auditor's question.** Open Rovo Chat, click the agent name at the top of the chat to open the agent picker, and pick **Audit Prep** (search for it, or enable it under **Browse agents**), and paste: *"Show every AI-written change to alarm handling in release 2.3 and how each was verified."* Each claim in the answer cites the row IDs behind it (work items, changes such as PR-112, approvals such as PR-112-A1, test runs such as RUN-2, gaps), with links for work items. Expect two changes: PR-112 (AI-authored, the commit author is an agent account) and PR-118 (AI-assisted, a Copilot co-author trailer), with how each was verified.
 
-Your own work items: create a Requirement, link a Risk Control to it (label it `risk-class-C`), and link a Test to the risk control. The panel and the "Verified" check work on them. Code changes come only from the bundled sample history for now; reading Bitbucket is not built yet.
+Your own work items: create a Requirement, link a Risk Control to it (label it `risk-class-C`), and link a Test to the risk control. The panel and the "Verified" check work on them. Code changes come from the bundled sample history, or from your own Bitbucket repository (next section).
 
 ## Connect Bitbucket (optional)
 
@@ -42,7 +47,11 @@ Provenance reads Bitbucket through a webhook. Only events after you add it are s
 1. On **Apps → Provenance**, type the repository as `workspace/repository` and click **Connect repository** (Jira admins only). It shows a URL and a secret for that repository.
 2. In Bitbucket, open the repository, then **Repository settings → Webhooks → Add webhook**. Paste the URL and the secret.
 3. Choose these triggers: Repository push, and Pull request Created, Updated, Approved, Approval removed and Merged.
-4. Name a work item key (for example `PROV-2`) in the pull request title, its branch or a commit message.
+4. Name a work item key (for example `PROV-2`) in the pull request title, its branch or a commit message. To show AI help, add a trailer to the commit message, for example `Co-Authored-By: Claude <noreply@anthropic.com>`.
+
+Connecting a repository needs step 2 done first, and work item keys must be in project PROV.
+
+When a pull request names a PROV key and its change is AI-written (or of unknown authorship) on a risk control with an open gap, the requirement gets a "verification gap opened" comment and the Evidence agent starts on its own. If another agent run on that requirement is still waiting for approval, the new change gets its run on its next webhook event, or by hand from the panel. After the merge, a "verification gap changed" comment shows the updated test gap.
 
 Events without a matching signature are refused. A repository can only add changes to the project it was connected to.
 
@@ -61,8 +70,9 @@ forge logs -e development --since 15m
 ```
 
 - A scope change is a major version. Add `--approve MAJOR_VERSION_RULE` to `forge deploy`, then upgrade both installs.
-- Every model call costs money; there is no free allowance. The cap is 50 calls per install per day (`src/record.js`).
-- `vendor/llm` is a copy of the `@forge/llm` wrapper shared by our four apps. Its source is in the team hub repo; do not edit the copy here.
+- Every model call costs money; there is no free allowance. The cap is 50 calls per install per day, shared by the record summary, Audit Prep's answers and the Evidence agent (`src/lib/cap.js`). At the cap the record uses a plain summary, and an agent run stops with "daily cap reached". To change it, set the Forge variable `LLM_DAILY_CAP` and deploy again, for example `forge variables set -e development LLM_DAILY_CAP 0`. It must be a whole number from 0 to 1000; when it is unset or not valid, the cap is 50. 0 turns model calls off, but a record summary already in the cache is still shown.
+- `npm test` also replays 10 test scenarios for the Evidence agent, using saved model replies, so it costs nothing. The paid run against the real model happens once per sprint.
+- `vendor/llm` and `vendor/agent` are copies of the model wrapper and the agent runtime shared by our four apps. Their source is in the team hub repo; do not edit the copies here.
 
 ## Where things are
 
@@ -75,6 +85,9 @@ forge logs -e development --since 15m
 | `src/demo.js` | Load demo data: issue types, workflow with the validator, project, work items, history |
 | `src/record.js` | Change-control record, sign-off hash, Auditor mode answers |
 | `src/index.js` | Resolvers, workflow validator, Rovo actions, async consumer |
+| `src/webhook.js`, `src/lib/webhook.js` | Bitbucket webhook: signature check, push and pull request events (ADR 0006) |
+| `src/lib/bitbucket.js` | Maps Bitbucket pull requests, commits and approvals to changes |
+| `src/agent/` | Evidence agent: tools, prompt, runs, golden eval scenarios |
 | `src/frontend/` | UI Kit screens: Provenance page, issue panel |
 | `prompts/agent.txt` | Audit Prep agent prompt |
 | `skills/trace-regulated-changes/` | `rovo:skill` packaging the trace actions |

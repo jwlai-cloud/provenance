@@ -10,6 +10,7 @@ import { createAgent, timelineRows } from '@codegeist/agent';
 import { asUser, route, jira } from '../atlassian.js';
 import { deps } from './deps.js';
 import { evidenceAgentConfig, goalFor, startRunsForChange, waitingForQueue } from './evidence.js';
+import { dailyCap } from '../lib/cap.js';
 
 // QA/RA approval = may administer the run's Jira project (or Jira). Called from resolvers, as that user.
 async function canApprove({ run }) {
@@ -32,7 +33,7 @@ export const agent = createAgent({
   api,
   queue: new Queue({ key: 'agent-steps' }),
   canApprove,
-  dailyCap: 50, // same per-install cap as the app's other model calls
+  dailyCap: dailyCap(), // same per-install cap as the app's other model calls
 });
 
 // Storage keys allow only [a-zA-Z0-9:._ -#]: Bitbucket change IDs contain '/', so they are hashed.
