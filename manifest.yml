@@ -183,22 +183,16 @@ modules:
             contentType: text/plain
             body: Could not queue the event
     - key: live-evals
-      function: live-evals-run
+      function: live-evals-trigger
       response:
         type: static
         outputs:
-          - key: pass
-            statusCode: 200
-            contentType: application/json
-            body: '{"pass":true}'
-          - key: fail
-            statusCode: 200
-            contentType: application/json
-            body: '{"pass":false}'
-          - key: end
-            statusCode: 404
-            contentType: application/json
-            body: '{"end":true}'
+          - { key: queued, statusCode: 200, contentType: application/json, body: '{"queued":true}' }
+          - { key: pending, statusCode: 200, contentType: application/json, body: '{"state":"pending"}' }
+          - { key: pass, statusCode: 200, contentType: application/json, body: '{"state":"pass"}' }
+          - { key: fail, statusCode: 200, contentType: application/json, body: '{"state":"fail"}' }
+          - { key: notrun, statusCode: 200, contentType: application/json, body: '{"state":"notrun"}' }
+          - { key: end, statusCode: 404, contentType: application/json, body: '{"end":true}' }
   consumer:
     - key: agent-steps-consumer
       queue: agent-steps
@@ -206,6 +200,13 @@ modules:
     - key: prov-job-consumer
       queue: prov-jobs
       function: run-job
+    - key: live-evals-consumer
+      queue: live-evals
+      function: live-evals-run
+  scheduledTrigger:
+    - key: agent-sweep
+      function: agent-sweep-run
+      interval: fiveMinute
   function:
     - key: resolver
       handler: index.handler
@@ -215,8 +216,13 @@ modules:
     - key: agent-step
       handler: index.agentStep
       timeoutSeconds: 300
-    - key: live-evals-run
+    - key: live-evals-trigger
       handler: index.liveEvals
+    - key: live-evals-run
+      handler: index.liveEvalsRun
+      timeoutSeconds: 300
+    - key: agent-sweep-run
+      handler: index.agentSweep
     - key: validate-verified
       handler: index.validateVerified
     - key: action-trace
