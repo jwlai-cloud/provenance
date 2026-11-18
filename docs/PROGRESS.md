@@ -159,7 +159,7 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - Before the run: the Provenance page loaded on 2.61.0 and the logs had no errors (the check the site maintenance blocked earlier).
 - A new EVAL_TOKEN was set for this run; it is not in the repo or in messages.
 
-## 2026-11-19 — the Evidence agent always records a verdict (#54)
+## 2026-11-18 — the Evidence agent always records a verdict (#54)
 - The app wraps the model call (`src/agent/verdict.js`). If the model gives a final answer in a run that never called `record_verdict`, the same step asks once more for the verdict. The runtime then runs `record_verdict`, which checks the value against the rules, and the model answers again. The shared runtime has no hook to refuse a final answer, so this sits in the app's model call. It is used by the app's runs and by the live evals.
 - Test: scenario 7's recording with the verdict turn removed, as seen in the Sprint 2 live eval. With the wrapper it records the verdict and passes the app checks; without it, it fails them as it did live.
 - The ask goes into the system message (no extra user turn). Only a recorded verdict counts: a refused one is asked for again. A reply to the ask is used only if it calls `record_verdict`, and there is no ask after two attempts, so a run gets at most two extra model calls. A failed ask keeps the first answer.
@@ -173,3 +173,6 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - Sample diffs are added for PR-112 (the blocked-tube check) and PR-118. Load demo data adds them to sample changes saved earlier.
 - Replay scenario 11 (hand-written recording) runs the whole path: the diff is read, the call is accepted, the verdict is recorded, and the answer cites the diff lines.
 - Not done: diffs for real Bitbucket PRs. Webhooks carry no diff and the app can't call the Bitbucket API (ADR 0006). The source is open with the coordinator. Until then, real PRs get "unclear". Not run live (no paid runs), so the panel line hasn't been seen on the site.
+
+## 2026-11-18 — record format proposed (#10)
+- ADR 0008 compares five options, from the Confluence page only to a PDF built from the signed version. It recommends the page only for Codegeist, plus storing the signed body at sign-off if that's small. If the QA/RA advisor says auditors need a file, the next step is a PDF built on request from the signed version, which needs no new scope. Decided 2026-11-18: page only for Codegeist, plus the signed body stored at sign-off if small (ADR 0008).
