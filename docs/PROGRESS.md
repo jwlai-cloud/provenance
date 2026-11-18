@@ -121,3 +121,16 @@ No model calls: the dev site ran with the new Forge variable `LLM_DAILY_CAP` set
 - Release 2.2 had no cached summary. At cap 0 a cached summary would still be shown, since the cache is read before the cap.
 - **Found, not fixed:** the stopped run also shows a "Not grounded: no citations were checked" badge. A run that never called the model has no answer to ground, so the badge is misleading. It comes from the shared agent timeline (hub), not this app.
 - After the check, the variable was removed and main deployed again as 2.54.0 (cap back to 50; `forge variables list` shows no LLM_DAILY_CAP).
+
+## 2026-11-18 — rovo:skill and attribution coverage on the site (#7)
+No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audit Prep, read in Rovo's debug view.
+- **Skill is read, action is called.** Each run's debug view shows "Read Skills for agents" loading `trace-regulated-changes`, then the `trace_requirement` action. The Audit Prep prompt also names `trace_requirement`, so this doesn't prove the skill caused the call. The agent profile page opens on home.atlassian.com, which the browser pane blocks, so the profile's skill list was not seen.
+- **Coverage matches the history.** The Provenance page shows 90% (9 of 10). The PROV `provenance-history` property has 10 changes; only PR-120 is unknown (commit author missing). A fresh demo has the 5 sample changes with PR-120 unknown, so 80% as the README says (worked out from `src/lib/sample.js`, not seen on a fresh site).
+- **Labels on old webhook PRs are stale.** PR 2 and PR 3 are still labelled by commit 8280838, which is PR 1's commit. They were stored before #42; the fix applies to new events only.
+- **Dev-only test data:** demo-ws/pump-firmware PR 7 and PR 8 are signed curl tests from 12 Nov. A judge's install never has them.
+- **Found, not fixed (#48):** Rovo makes up Bitbucket links for sample changes (PR-112, PR-101) that have no url, copying the pattern of the real PRs.
+  - Run 1 (skill said "link rows that have a url"): made-up links.
+  - Run 2 (2.51.0, skill given the prompt's "never build or guess a URL" rule): no made-up links, but the IDs showed as "Unsupported content" chips (inline cards with no url).
+  - Run 3 (2.52.0, both say to cite unlinked IDs as inline code): made-up links again.
+  - The rule is kept so the prompt and the skill agree, but it is not shown to work. One run per version proves nothing either way.
+- Rovo's debug view shows the action output twice (as is, and under `body`). `viaTool` in `src/index.js` returns it once, so this is Rovo's display.
