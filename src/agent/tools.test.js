@@ -187,9 +187,33 @@ test('record_safety_call: checks the lines, the risk control and the run', async
   const ok = await tools.record_safety_call.run({ changeId: 'PR-112', riskControl: 'PROV-2', touches: 'yes', lineIds: ['PR-112:firmware/occlusion.c:+39'], reason: 'Changes the occlusion test.' }, run);
   assert.equal(ok.recorded, true);
   const call = (args) => tools.record_safety_call.run({ changeId: 'PR-112', riskControl: 'PROV-2', touches: 'yes', lineIds: ['PR-112:firmware/occlusion.c:+39'], reason: 'r', ...args }, run);
-  await assert.rejects(call({ lineIds: ['PR-112:firmware/occlusion.c:+99'] }), /Not lines of PR-112/);
-  await assert.rejects(call({ lineIds: [] }), /Give the diff lines/);
-  await assert.rejects(call({ riskControl: 'PROV-5' }), /not linked to PROV-5/);
+  await assert.rejects(call({ lineIds: ['PR-112:firmware/occlusion.c:+99'] }), /Not lines get_diff showed/);
+  await assert.rejects(call({ lineIds: [] }), /at least one changed/);
+  await assert.rejects(call({ lineIds: ['PR-112:firmware/occlusion.c:=40'] }), /at least one changed/); // context lines only
+  await assert.rejects(call({ riskControl: 'PROV-1' }), /not a risk control of PROV-1/); // the requirement itself
+  await assert.rejects(call({ riskControl: 'PROV-5' }), /PROV-5 is not a risk control of PROV-1/);
   await assert.rejects(call({ changeId: 'PR-118', lineIds: [] }), /This run is about PR-112/);
   await assert.rejects(tools.record_safety_call.run({ changeId: 'PR-101', riskControl: 'PROV-2', touches: 'no', lineIds: [], reason: 'r' }, ctx()), /no stored diff/);
+  const unclear = await tools.record_safety_call.run({ changeId: 'PR-101', riskControl: 'PROV-2', touches: 'unclear', lineIds: [], reason: 'No diff.' }, ctx());
+  assert.equal(unclear.recorded, true);
+  assert.equal('cite' in ok, false); // no token of its own: claims cite the diff lines
+});
+
+test('get_diff shows at most 20 lines and stays under the runtime cut; only shown lines can be cited (#21)', async () => {
+  const { HISTORY: H, withKeys: wk } = await import('../lib/sample.js');
+  const keys = { REQ_TUBE: 'PROV-1', RC_TUBE: 'PROV-2', TEST_TUBE: 'PROV-3', REQ_BATTERY: 'PROV-4', RC_BATTERY: 'PROV-5', TEST_BATTERY: 'PROV-6', REQ_HISTORY: 'PROV-7' };
+  const h = wk(H, keys);
+  const long = Array.from({ length: 50 }, (_, i) => ['+', i + 1, `x = ${'y'.repeat(300)};`]);
+  const big = { ...h, changes: h.changes.map((c) => (c.id === 'PR-112' ? { ...c, diff: [{ path: `src/${'deep/'.repeat(40)}a.c`, lines: long }] } : c)) };
+  const tools = makeTools(makeFakes({ history: big, config, graph }));
+  const r = await tools.get_diff.run({ changeId: 'PR-112' }, ctx());
+  assert.equal(r.files[0].lines.length, 20);
+  assert.equal(r.linesNotShown, 30);
+  assert.ok(JSON.stringify(r).length < 8000, `${JSON.stringify(r).length} chars`);
+  const run = { ...ctx(), input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' } };
+  const shownId = r.files[0].lines[0].id;
+  assert.ok(shownId.length <= 300);
+  assert.equal((await tools.record_safety_call.run({ changeId: 'PR-112', riskControl: 'PROV-2', touches: 'yes', lineIds: [shownId], reason: 'r' }, run)).recorded, true);
+  const hidden = shownId.replace(/\+1$/, '+45');
+  await assert.rejects(tools.record_safety_call.run({ changeId: 'PR-112', riskControl: 'PROV-2', touches: 'yes', lineIds: [hidden], reason: 'r' }, run), /Not lines get_diff showed/);
 });

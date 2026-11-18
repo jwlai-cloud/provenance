@@ -185,3 +185,8 @@ test('mergeDemoHistory gives saved sample changes the sample diff, keeps their a
   assert.deepEqual(sample.approvals, [{ name: 'Dana' }]);
   assert.equal('diff' in history.changes.find((c) => c.origin === 'bitbucket'), false);
 });
+
+test('the sample history leaves most of the 30,000-character property for Bitbucket changes (#21)', async () => {
+  const { HISTORY } = await import('./sample.js');
+  assert.ok(JSON.stringify(HISTORY).length < 8000, `${JSON.stringify(HISTORY).length} chars`);
+});

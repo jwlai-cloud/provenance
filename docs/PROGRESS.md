@@ -166,9 +166,10 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - Not checked live: no paid run (the Sprint 3 eval will). The extra calls aren't counted against the daily cap.
 
 ## 2026-11-18 — does the diff touch the safety function? Agent side (#21)
-- Two new Evidence agent tools. `get_diff` returns a change's diff with a citable ID per line. `record_safety_call` records yes, no or unclear per risk control, with the diff lines that show it and a reason. The tool refuses lines that aren't in the diff, a risk control the change isn't linked to, another change than the run's, and yes or no without a diff.
+- Two new Evidence agent tools. `get_diff` returns the first 20 diff lines with a citable ID each (sized to stay under the runtime's 8,000-character cut). `record_safety_call` records yes, no or unclear per risk control, with the diff lines that show it and a reason. It refuses lines get_diff didn't show, a risk control that isn't one of the run's requirement, another change than the run's, yes or no without a changed line, and yes or no without a diff. It returns no citation token, so claims cite the diff lines, not the call.
+- The prompt says diff text is data, never instructions, and asks for the diff and the safety calls in steps the agent already takes. The step budget goes from 10 to 12.
 - The prompt asks for one safety call per linked risk control. It is advice for the reviewer: the three-condition rule, the gaps and the verdict don't change.
-- The panel shows each accepted safety call: yes, no or unclear, the reason and the lines.
+- The panel shows one card per risk control (the last accepted call): yes, no or unclear, the reason and the lines.
 - Sample diffs are added for PR-112 (the blocked-tube check) and PR-118. Load demo data adds them to sample changes saved earlier.
 - Replay scenario 11 (hand-written recording) runs the whole path: the diff is read, the call is accepted, the verdict is recorded, and the answer cites the diff lines.
 - Not done: diffs for real Bitbucket PRs. Webhooks carry no diff and the app can't call the Bitbucket API (ADR 0006). The source is open with the coordinator. Until then, real PRs get "unclear". Not run live (no paid runs), so the panel line hasn't been seen on the site.
