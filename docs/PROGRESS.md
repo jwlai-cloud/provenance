@@ -159,7 +159,7 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - Before the run: the Provenance page loaded on 2.61.0 and the logs had no errors (the check the site maintenance blocked earlier).
 - A new EVAL_TOKEN was set for this run; it is not in the repo or in messages.
 
-## 2026-11-19 — the Evidence agent always records a verdict (#54)
+## 2026-11-18 — the Evidence agent always records a verdict (#54)
 - The app wraps the model call (`src/agent/verdict.js`). If the model gives a final answer in a run that never called `record_verdict`, the same step asks once more for the verdict. The runtime then runs `record_verdict`, which checks the value against the rules, and the model answers again. The shared runtime has no hook to refuse a final answer, so this sits in the app's model call. It is used by the app's runs and by the live evals.
 - Test: scenario 7's recording with the verdict turn removed, as seen in the Sprint 2 live eval. With the wrapper it records the verdict and passes the app checks; without it, it fails them as it did live.
 - The ask goes into the system message (no extra user turn). Only a recorded verdict counts: a refused one is asked for again. A reply to the ask is used only if it calls `record_verdict`, and there is no ask after two attempts, so a run gets at most two extra model calls. A failed ask keeps the first answer.
@@ -178,3 +178,6 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - Decision (ADR 0006 addendum): sample diffs are the judge path; a Bitbucket Pipelines step is the real-repo source; a second app is rejected.
 - `docs/bitbucket-pipelines.yml` posts each pull request's `git diff`, signed with the repository's secret from a secured variable. The web trigger checks the signature as for webhooks, accepts only connected repositories, parses the diff (`src/lib/diff.js`: hunk-counted, so content like `+++ x` stays content) and stores up to 300 lines in Forge storage for 90 days, flagged when cut. `get_diff` reads it for Bitbucket changes only while its commit is the pull request's latest; an older one is reported as waiting for the next run.
 - Checked: the dev web trigger (2.68.0) answers 401 to an unsigned diff post. Locally, the step's script ran against a scratch git repo with a stub `curl`: it skips cleanly without the variables, and otherwise builds a body that the app's signature check accepts byte for byte and the parser reads. Not checked: a real Pipelines run. Pushing the file and adding the secured variables is the user's step.
+
+## 2026-11-18 — record format proposed (#10)
+- ADR 0008 compares five options, from the Confluence page only to a PDF built from the signed version. It recommends the page only for Codegeist, plus storing the signed body at sign-off if that's small. If the QA/RA advisor says auditors need a file, the next step is a PDF built on request from the signed version, which needs no new scope. Decided 2026-11-18: page only for Codegeist, plus the signed body stored at sign-off if small (ADR 0008).
