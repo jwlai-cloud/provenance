@@ -7,10 +7,10 @@ import { scenarios } from './scenarios.js';
 // Tools are replaced by each scenario's fixtures, so the deps passed here are never called.
 const config = evidenceAgentConfig({});
 
-test('Evidence agent: 11 golden scenarios replay green', async () => {
+test('Evidence agent: 13 golden scenarios replay green', async () => {
   const r = await runEvals(config, scenarios);
   for (const x of r.results) assert.deepEqual(x.failures, [], x.name);
-  assert.equal(r.total, 11);
+  assert.equal(r.total, 13);
   assert.equal(r.rate, 1);
 });
 
@@ -121,4 +121,18 @@ test('a start that resolves without a run ID keeps its claim; a claim error prop
   assert.deepEqual(r, [{ requirementKey: 'PROV-1', started: true, runId: null }]);
   assert.equal(claims.size, 1);
   await assert.rejects(startRunsForChange({ traces: [{ issue: { key: 'PROV-1' }, gaps: [{ id: 'GAP-B', changeId: 'PR-6' }] }], changeId: 'PR-6', claim: async () => { throw new Error('storage down'); }, release: async () => {}, start: async () => ({}) }), /storage down/);
+});
+
+test('scenarios 12 and 13: the precheck is what stops the wrong proposal before a person is asked', async () => {
+  const { withWriteLog, appChecks } = await import('./checks.js');
+  for (const sc of scenarios.filter((x) => /^1[23]\./.test(x.name))) {
+    const { scenario, writes, verdicts } = withWriteLog(sc);
+    const { results } = await runEvals(config, [scenario]);
+    assert.deepEqual(appChecks(sc, results[0].run, writes, verdicts), [], sc.name);
+    // Without the precheck the wrong call is put to a person (and only then fails in run()).
+    const skip = Object.fromEntries(Object.keys(sc.prechecks).map((k) => [k, 'skip']));
+    const bare = withWriteLog({ ...sc, prechecks: skip });
+    const { results: r2 } = await runEvals(config, [bare.scenario]);
+    assert.match(appChecks(sc, r2[0].run, bare.writes, bare.verdicts).join(), /proposed/, sc.name);
+  }
 });
