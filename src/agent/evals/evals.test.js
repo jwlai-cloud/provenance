@@ -124,15 +124,29 @@ test('a start that resolves without a run ID keeps its claim; a claim error prop
 });
 
 test('scenarios 12 and 13: the precheck is what stops the wrong proposal before a person is asked', async () => {
+  const { runScenario } = await import('@codegeist/agent/evals.js');
   const { withWriteLog, appChecks } = await import('./checks.js');
-  for (const sc of scenarios.filter((x) => /^1[23]\./.test(x.name))) {
+  const cases = [
+    [/^12\./, /refused before approval: PR-112 has no open approval gap on a Class B risk control/, /"riskClass":"B"/],
+    [/^13\./, /refused before approval: PROV-6 is not a test linked/, /"testKey":"PROV-6"/],
+  ];
+  for (const [name, reason, wrongCall] of cases) {
+    const sc = scenarios.find((x) => name.test(x.name));
+    // The recorded model, keeping what it was sent, so the refusal it received can be checked.
+    const sent = [];
+    let i = 0;
+    const model = async (req) => (sent.push(req), sc.recording[i++]);
     const { scenario, writes, verdicts } = withWriteLog(sc);
-    const { results } = await runEvals(config, [scenario]);
-    assert.deepEqual(appChecks(sc, results[0].run, writes, verdicts), [], sc.name);
-    // Without the precheck the wrong call is put to a person (and only then fails in run()).
+    const out = await runScenario(config, scenario, { chat: model });
+    assert.deepEqual(out.failures, [], sc.name);
+    assert.deepEqual(appChecks(sc, out.run, writes, verdicts), [], sc.name);
+    const toolResults = sent.at(-1).messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n');
+    assert.match(toolResults, reason, sc.name);
+
+    // Without the precheck the same wrong call is put to a person.
     const skip = Object.fromEntries(Object.keys(sc.prechecks).map((k) => [k, 'skip']));
     const bare = withWriteLog({ ...sc, prechecks: skip });
-    const { results: r2 } = await runEvals(config, [bare.scenario]);
-    assert.match(appChecks(sc, r2[0].run, bare.writes, bare.verdicts).join(), /proposed/, sc.name);
+    const { results } = await runEvals(config, [bare.scenario]);
+    assert.match(appChecks(sc, results[0].run, bare.writes, bare.verdicts).join(), wrongCall, sc.name);
   }
 });

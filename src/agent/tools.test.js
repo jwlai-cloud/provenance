@@ -255,3 +255,13 @@ test('write prechecks: a rule refusal returns its reason, a Jira error is rethro
   // The same rules still hold in run(), after approval.
   await assert.rejects(tools.request_qualified_review.run({ requirementKey: 'PROV-1', changeId: 'PR-112', riskClass: 'B' }, run), /no open approval gap/);
 });
+
+test('write prechecks never write and give the same answer when run twice', async () => {
+  const noWrite = () => { throw new Error('a precheck must not write'); };
+  const tools = makeTools({ ...fakeDeps(), addComment: noWrite, createTask: noWrite, ensureLink: noWrite, memo: { get: noWrite, set: noWrite } });
+  const run = { ...ctx(), input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' } };
+  for (const [tool, args] of [['request_qualified_review', { requirementKey: 'PROV-1', changeId: 'PR-112', riskClass: 'C' }], ['create_test_task', { testKey: 'PROV-6', changeId: 'PR-112' }]]) {
+    const first = await tools[tool].precheck(args, run);
+    assert.equal(await tools[tool].precheck(args, run), first, tool);
+  }
+});
