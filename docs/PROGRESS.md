@@ -181,3 +181,9 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 
 ## 2026-11-18 — record format proposed (#10)
 - ADR 0008 compares five options, from the Confluence page only to a PDF built from the signed version. It recommends the page only for Codegeist, plus storing the signed body at sign-off if that's small. If the QA/RA advisor says auditors need a file, the next step is a PDF built on request from the signed version, which needs no new scope. Decided 2026-11-18: page only for Codegeist, plus the signed body stored at sign-off if small (ADR 0008).
+
+## 2026-11-18 — agent runtime synced to hub fe4f472 (#55)
+- `vendor/agent` synced to hub fe4f472 (hub PRs 45, 46 and 48), exactly that commit. Hub master has since moved to 9b0db81 (hub #50, write-tool prechecks in evals); not included here.
+- #55: a read that failed now gives a failure token (like `c2:failed`). A claim that cites only that token survives grounding, marked `failed`, and the shared timeline shows it as "Could not read". Scenario 10 now expects that claim (`failureIncludes: ['PR-999']`) next to a real claim citing PROV-1. The prompt tells the agent to cite a failed read that way, in a claim of its own. The app renders agent answers only through the shared `AgentTimeline`, so no other UI change was needed.
+- `live.js` no longer logs cost itself: the shared handler now logs an `evalCost` line per scenario.
+- The `record_verdict` re-ask (#54) stays app-side.

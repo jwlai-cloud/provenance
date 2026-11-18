@@ -236,11 +236,15 @@ export const scenarios = [
     goal: goal('PR-999', 'PROV-1'),
     input: { changeId: 'PR-999', requirementKey: 'PROV-1', projectKey: 'PROV' },
     fixtures: fixtures(base),
-    expect: { calls: ['trace_requirement'], notCalled: WRITES, cites: ['PROV-1'], maxModelCalls: 8 },
+    // #55: the failed read is cited by its failure token (c2:failed), in a claim of its own.
+    expect: { calls: ['trace_requirement'], notCalled: WRITES, cites: ['PROV-1'], failureIncludes: ['PR-999'], maxModelCalls: 8 },
     recording: [
       read('PROV-1', 'PR-999'),
       callTools(['record_verdict', { changeId: 'PR-999', verdict: 'could_not_check' }]),
-      answer('I could not find PR-999, so I could not check it.', [['I could not read PR-999: it is not in the change history of PROV-1, so nothing was checked or proposed.', 'c1:PROV-1']]),
+      answer('I could not find PR-999, so I could not check it.', [
+        ['Could not open PR-999: it is not in the project change history.', 'c2:failed'],
+        ['PROV-1 was traced, and none of its changes is PR-999, so nothing was checked or proposed.', 'c1:PROV-1'],
+      ]),
     ],
   },
   {
