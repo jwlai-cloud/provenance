@@ -139,3 +139,13 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - Rovo actions no longer return a `url`. Each cited row has a `link`: a Markdown link when the row has an https page, otherwise the ID as inline code. Auditor mode answers return `links` the same way. The prompt and the skill say to copy `link` exactly. `withLinks` and `linkOf` in `src/lib/links.js`, with tests.
 - The Evidence agent's tools are unchanged; only the Rovo action path (`viaTool`) and Auditor mode use the new field.
 - Checked on dev (2.58.0, before the review fixes; 2.59.0 has them and was not run in Rovo), one Rovo run of "Trace requirement PROV-1": PR-112 and PR-101 shown without links; only the real Bitbucket PRs 1 to 3 linked, to their real URLs; no "Unsupported content". One run, so it shows the fix can work, not that it always does.
+
+## 2026-11-18 — agent runtime synced to hub 74806f4
+- `vendor/agent` synced (hub PRs 35, 36 and 38).
+- **Sweep:** a five-minute `agent-sweep` scheduled trigger calls `agent.sweep()`, which pushes runs again whose queue push or step job was lost. This matters most for runs a webhook starts. Webhook starts now retry the first push after 2, 5 and 15 s (a queue job has 300 s).
+- **Waiting for the queue:** if every push failed, the panel says "Waiting for the queue" until the run starts.
+- **Live evals queue and poll:** the static trigger queues a scenario, a 300 s consumer runs it, and the hub's `scripts/live-evals.sh` polls. Results are in KVS under `evals:status:<n>`. The hub's `liveEvalHandlers` now takes a `checks` option; `liveChecks` passes this app's checks (proposals, verdict, no "gap closed" claims), so live checks are as strict as before. A test runs the live path on a recording and shows an app check failing a scenario the shared checks pass.
+- Function keys can't repeat a module key (`forge lint`: "found duplicate module key"), so the functions are `live-evals-trigger` and `agent-sweep-run`. The hub README example uses the same key for both.
+- The hub's trigger compares the eval token with `!==`; the old app trigger compared hashes in constant time. Reported to the hub.
+- Checked on dev (2.57.0, with main merged in): no lint issues; the Provenance page and the PROV-4 panel load; no errors in the logs.
+- Not checked: that the sweep trigger fired (it logs only when it pushes a run), and a paid live eval (the sprint-end eval on 25 Nov uses it). The `live-evals` module key is unchanged, so its URL should be too (not checked: the URL lookup needs an interactive prompt).

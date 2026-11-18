@@ -15,7 +15,8 @@ import { agent, startEvidence, evidenceView } from './agent/run.js';
 import { defineTools, checkArgs } from '@codegeist/agent';
 
 export const agentStep = (event, context) => agent.step(event, context);
-export { liveEvals } from './agent/evals/live.js';
+export const agentSweep = () => agent.sweep(); // re-pushes runs whose queue push or step job was lost
+export { liveEvals, liveEvalsRun } from './agent/evals/live.js';
 
 export { onBitbucket };
 
