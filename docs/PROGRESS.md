@@ -152,7 +152,7 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 
 ## 2026-11-18 — Sprint 2 live eval (score of record)
 - **8 of 10 passed, 0 not run.** One run on main 1ef0081 (runtime d1afb41), dev 2.62.0, through the hub's `scripts/live-evals.sh`. No re-run.
-- **Cost: $0.648** for 10 scenarios ($0.045 to $0.099 each), summed from each scenario's stored `costUsd`. The shared handler doesn't log cost, so `live.js` now logs it after each scenario (this PR).
+- **Cost: $0.648** for 10 scenarios ($0.045 to $0.099 each). The shared handler stores `costUsd` in KVS but doesn't log it, so the run used this PR's branch (deployed as 2.62.0), where `live.js` logs each scenario's stored cost; the sum is of those 10 `forge logs` lines, one per scenario.
 - Failures:
   - Scenario 7 (only the test gap open): right proposal and summary, but no `record_verdict` call (#54).
   - Scenario 10 (change not in the history): every claim dropped for citing unknown IDs, so PROV-1 was never cited. A failed read gives no citation token (#55).
