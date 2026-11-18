@@ -18,4 +18,11 @@ const evals = liveEvalHandlers({
   checks: liveChecks,
 });
 export const liveEvals = (req) => evals.trigger(req); // ?scenario=n&start=<nonce> queues; ?scenario=n polls
-export const liveEvalsRun = (event) => evals.consumer(event);
+// The shared handler stores costUsd in KVS but doesn't log it, and KVS can't be read from the CLI:
+// log it here so a live run's real cost can be summed from `forge logs`.
+export const liveEvalsRun = async (event) => {
+  await evals.consumer(event);
+  const n = event?.body?.evalScenario;
+  const s = Number.isInteger(n) ? await kvs.get(`evals:status:${n}`).catch(() => null) : null;
+  if (s?.nonce === event?.body?.nonce) console.log(JSON.stringify({ evalCost: n, state: s.state, costUsd: s.costUsd ?? null, usage: s.usage ?? null }));
+};
