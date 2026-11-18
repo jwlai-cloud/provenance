@@ -138,4 +138,4 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 ## 2026-11-18 — no made-up links in Rovo answers (#48)
 - Rovo actions no longer return a `url`. Each cited row has a `link`: a Markdown link when the row has an https page, otherwise the ID as inline code. Auditor mode answers return `links` the same way. The prompt and the skill say to copy `link` exactly. `withLinks` and `linkOf` in `src/lib/links.js`, with tests.
 - The Evidence agent's tools are unchanged; only the Rovo action path (`viaTool`) and Auditor mode use the new field.
-- Checked on dev (2.58.0), one Rovo run of "Trace requirement PROV-1": PR-112 and PR-101 shown without links; only the real Bitbucket PRs 1 to 3 linked, to their real URLs; no "Unsupported content". One run, so it shows the fix can work, not that it always does.
+- Checked on dev (2.58.0, before the review fixes; 2.59.0 has them and was not run in Rovo), one Rovo run of "Trace requirement PROV-1": PR-112 and PR-101 shown without links; only the real Bitbucket PRs 1 to 3 linked, to their real URLs; no "Unsupported content". One run, so it shows the fix can work, not that it always does.

@@ -91,7 +91,7 @@ export async function answerQuestion(question, rows) {
   const kept = keepCited(value.claims, rows.map((r) => r.id));
   const byId = new Map(rows.map((r) => [r.id, r]));
   return {
-    answer: kept.claims.map((c) => ({ ...c, links: c.rowIds.map((id) => linkOf(id, byId.get(id)?.url)) })), // #48: no url for Rovo to imitate
+    answer: kept.claims.map((c) => ({ text: c.text, links: c.rowIds.map((id) => linkOf(id, byId.get(id)?.url)) })), // #48: ready-made links, no url for Rovo to imitate
     droppedClaims: kept.dropped,
     source,
     ...(reason ? { note: `Model not used (${reason}); this is the rule-based summary.` } : {}),

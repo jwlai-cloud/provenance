@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
-const RULES = [/copying its `link` from the result exactly/, /Never build or guess a URL/, /inline code/];
+const RULES = [/copying its `link` from the result exactly/, /Never build or guess a URL/, /inline code \(for example `PR-112`\)/];
 
 for (const file of ['prompts/agent.txt', 'skills/trace-regulated-changes/SKILL.md']) {
   test(`${file} states the link rule`, () => {
@@ -14,5 +14,5 @@ for (const file of ['prompts/agent.txt', 'skills/trace-regulated-changes/SKILL.m
 }
 
 test('Auditor mode uses the same link rule', () => {
-  assert.match(read('prompts/agent.txt'), /Auditor mode:[^\n]*its `links`, copied exactly/);
+  assert.match(read('prompts/agent.txt'), /Auditor mode:[^\n]*its `links`, each copied exactly/);
 });

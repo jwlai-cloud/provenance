@@ -162,7 +162,7 @@ export function makeTools(deps) {
         )
         .map((c) => ({
           id: c.id, cite: ctx.cite(c.id), title: trim(c.title, 120), url: c.url ?? undefined, release: c.release, component: c.component,
-          label: c.label, source: trim(c.source, 160), mergedAt: c.mergedAt, workItems: c.issueKeys,
+          label: c.label, source: trim(c.source, 160), mergedAt: c.mergedAt, workItems: (c.issueKeys ?? []).map((k) => ({ key: k, cite: ctx.cite(k) })),
           approvals: c.approvals.map((a) => ({ id: a.id, cite: ctx.cite(a.id), name: a.name, at: a.at })),
         }));
       const { items, truncated } = cap(changes, 15);
