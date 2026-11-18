@@ -8,6 +8,7 @@ import { asUser, route, confluence } from './atlassian.js';
 import { keepCited } from './lib/provenance.js';
 import { historySource } from './data.js';
 import { dailyCap } from './lib/cap.js';
+import { linkOf } from './lib/links.js';
 
 export const llm = createLlm({ chat, store: kvs, dailyCap: dailyCap() });
 
@@ -90,7 +91,7 @@ export async function answerQuestion(question, rows) {
   const kept = keepCited(value.claims, rows.map((r) => r.id));
   const byId = new Map(rows.map((r) => [r.id, r]));
   return {
-    answer: kept.claims.map((c) => ({ ...c, links: c.rowIds.map((id) => ({ id, url: byId.get(id)?.url ?? null })) })),
+    answer: kept.claims.map((c) => ({ text: c.text, links: c.rowIds.map((id) => linkOf(id, byId.get(id)?.url)) })), // #48: ready-made links, no url for Rovo to imitate
     droppedClaims: kept.dropped,
     source,
     ...(reason ? { note: `Model not used (${reason}); this is the rule-based summary.` } : {}),

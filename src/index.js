@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { asUser, route, jira } from './atlassian.js';
 import { loadProject, saveHistory, saveConfig, syncGaps, trace, getIssue, projectSummary, labelledChanges, historySource, TYPES } from './data.js';
 import { demoSetup, demoIssues, demoHistory, PROJECT_KEY, VALIDATOR_KEY } from './demo.js';
+import { withLinks } from './lib/links.js';
 import { evidenceRows, writeNarrative, answerQuestion, recordBody, ensureSpace, upsertPage, getPage, sha256 } from './record.js';
 import { DEMO_FIX_APPROVAL } from './lib/sample.js';
 import { makeTools } from './agent/tools.js';
@@ -297,7 +298,7 @@ const viaTool = (tool) => {
   const checked = checkArgs(definedTools.get(tool.name), args);
   if (!checked.ok) return { error: checked.error };
   try {
-    return { note: 'Cite the IDs in "cite" fields for every claim.', ...(await tool.run(args, rovoCtx)) };
+    return { note: 'Show each row you cite by its "link" text, copied exactly.', ...withLinks(await tool.run(args, rovoCtx)) };
   } catch (e) {
     return { error: e.message };
   }

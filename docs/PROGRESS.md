@@ -135,6 +135,11 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
   - The rule is kept so the prompt and the skill agree, but it is not shown to work. One run per version proves nothing either way.
 - Rovo's debug view shows the action output twice (as is, and under `body`). `viaTool` in `src/index.js` returns it once, so this is Rovo's display.
 
+## 2026-11-18 — no made-up links in Rovo answers (#48)
+- Rovo actions no longer return a `url`. Each cited row has a `link`: a Markdown link when the row has an https page, otherwise the ID as inline code. Auditor mode answers return `links` the same way. The prompt and the skill say to copy `link` exactly. `withLinks` and `linkOf` in `src/lib/links.js`, with tests.
+- The Evidence agent's tools are unchanged; only the Rovo action path (`viaTool`) and Auditor mode use the new field.
+- Checked on dev (2.58.0, before the review fixes; 2.59.0 has them and was not run in Rovo), one Rovo run of "Trace requirement PROV-1": PR-112 and PR-101 shown without links; only the real Bitbucket PRs 1 to 3 linked, to their real URLs; no "Unsupported content". One run, so it shows the fix can work, not that it always does.
+
 ## 2026-11-18 — agent runtime synced to hub 74806f4
 - `vendor/agent` synced (hub PRs 35, 36 and 38).
 - **Sweep:** a five-minute `agent-sweep` scheduled trigger calls `agent.sweep()`, which pushes runs again whose queue push or step job was lost. This matters most for runs a webhook starts. Webhook starts now retry the first push after 2, 5 and 15 s (a queue job has 300 s).
