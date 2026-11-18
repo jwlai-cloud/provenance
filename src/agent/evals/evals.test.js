@@ -7,10 +7,10 @@ import { scenarios } from './scenarios.js';
 // Tools are replaced by each scenario's fixtures, so the deps passed here are never called.
 const config = evidenceAgentConfig({});
 
-test('Evidence agent: 11 golden scenarios replay green', async () => {
+test('Evidence agent: 13 golden scenarios replay green', async () => {
   const r = await runEvals(config, scenarios);
   for (const x of r.results) assert.deepEqual(x.failures, [], x.name);
-  assert.equal(r.total, 11);
+  assert.equal(r.total, 13);
   assert.equal(r.rate, 1);
 });
 
@@ -121,4 +121,32 @@ test('a start that resolves without a run ID keeps its claim; a claim error prop
   assert.deepEqual(r, [{ requirementKey: 'PROV-1', started: true, runId: null }]);
   assert.equal(claims.size, 1);
   await assert.rejects(startRunsForChange({ traces: [{ issue: { key: 'PROV-1' }, gaps: [{ id: 'GAP-B', changeId: 'PR-6' }] }], changeId: 'PR-6', claim: async () => { throw new Error('storage down'); }, release: async () => {}, start: async () => ({}) }), /storage down/);
+});
+
+test('scenarios 12 and 13: the precheck is what stops the wrong proposal before a person is asked', async () => {
+  const { runScenario } = await import('@codegeist/agent/evals.js');
+  const { withWriteLog, appChecks } = await import('./checks.js');
+  const cases = [
+    [/^12\./, /refused before approval: PR-112 has no open approval gap on a Class B risk control/, /"riskClass":"B"/],
+    [/^13\./, /refused before approval: PROV-6 is not a test linked/, /"testKey":"PROV-6"/],
+  ];
+  for (const [name, reason, wrongCall] of cases) {
+    const sc = scenarios.find((x) => name.test(x.name));
+    // The recorded model, keeping what it was sent, so the refusal it received can be checked.
+    const sent = [];
+    let i = 0;
+    const model = async (req) => (sent.push(req), sc.recording[i++]);
+    const { scenario, writes, verdicts } = withWriteLog(sc);
+    const out = await runScenario(config, scenario, { chat: model });
+    assert.deepEqual(out.failures, [], sc.name);
+    assert.deepEqual(appChecks(sc, out.run, writes, verdicts), [], sc.name);
+    const toolResults = sent.at(-1).messages.filter((m) => m.role === 'tool').map((m) => m.content).join('\n');
+    assert.match(toolResults, reason, sc.name);
+
+    // Without the precheck the same wrong call is put to a person.
+    const skip = Object.fromEntries(Object.keys(sc.prechecks).map((k) => [k, 'skip']));
+    const bare = withWriteLog({ ...sc, prechecks: skip });
+    const { results } = await runEvals(config, [bare.scenario]);
+    assert.match(appChecks(sc, results[0].run, bare.writes, bare.verdicts).join(), wrongCall, sc.name);
+  }
 });

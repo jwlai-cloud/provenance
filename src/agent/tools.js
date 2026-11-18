@@ -22,17 +22,29 @@ const changeArg = (description) => ({ type: 'string', pattern: '^[A-Za-z0-9][A-Z
 const projectArg = (description) => ({ type: 'string', pattern: '^[A-Za-z][A-Za-z0-9]{1,9}$', description });
 const up = (s) => String(s ?? '').trim().toUpperCase();
 const trim = (s, n) => (s == null ? null : String(s).length > n ? `${String(s).slice(0, n)}…` : String(s));
+// A rule refusal, as opposed to an error from Jira or storage: a precheck passes the reason to the model,
+// while any other error fails closed with the runtime's generic message (raw errors stay in the logs).
+const refuse = (message) => Object.assign(new Error(message), { refusal: true });
+// A precheck answers with the refusal reason, or nothing to go ahead. Other errors are rethrown.
+const asPrecheck = (check) =>
+  check.then(
+    () => undefined,
+    (e) => {
+      if (e?.refusal) return e.message;
+      throw e;
+    },
+  );
 // Results stay under the runtime's 8 KB cut: lists are capped and say how many were left out.
 const cap = (list, n) => ({ items: list.slice(0, n), truncated: Math.max(0, list.length - n) });
 // Model-supplied IDs go into JQL and REST paths, so only plain keys pass.
 const issueKey = (s) => {
   const k = up(s);
-  if (!/^[A-Z][A-Z0-9]{1,9}-\d+$/.test(k)) throw new Error(`Not a work item key: ${String(s).slice(0, 40)}`);
+  if (!/^[A-Z][A-Z0-9]{1,9}-\d+$/.test(k)) throw refuse(`Not a work item key: ${String(s).slice(0, 40)}`);
   return k;
 };
 const changeIdOf = (s) => {
   const id = String(s ?? '').trim();
-  if (!/^[A-Za-z0-9][\w./-]{0,120}$/.test(id)) throw new Error(`Not a change ID: ${id.slice(0, 40)}`);
+  if (!/^[A-Za-z0-9][\w./-]{0,120}$/.test(id)) throw refuse(`Not a change ID: ${id.slice(0, 40)}`);
   return id;
 };
 // A model can pass a repository or other name as projectKey; only a real Jira project key counts,
@@ -42,7 +54,7 @@ const changeIdOf = (s) => {
 const inScope = (key, ctx) => {
   const k = issueKey(key);
   const project = ctx?.input?.projectKey && up(ctx.input.projectKey);
-  if (project && k.split('-')[0] !== project) throw new Error(`${k} is outside this run's project ${project}.`);
+  if (project && k.split('-')[0] !== project) throw refuse(`${k} is outside this run's project ${project}.`);
   return k;
 };
 const projectOf = (projectKey, key, ctx) => {
@@ -62,11 +74,11 @@ const projectOf = (projectKey, key, ctx) => {
 async function bindWrite(deps, ctx, { requirementKey, changeId }) {
   const req = inScope(requirementKey, ctx);
   const id = changeIdOf(changeId);
-  if (ctx?.input?.requirementKey && req !== up(ctx.input.requirementKey)) throw new Error(`This run is about ${ctx.input.requirementKey}, not ${req}.`);
-  if (ctx?.input?.changeId && id !== ctx.input.changeId) throw new Error(`This run is about ${ctx.input.changeId}, not ${id}.`);
+  if (ctx?.input?.requirementKey && req !== up(ctx.input.requirementKey)) throw refuse(`This run is about ${ctx.input.requirementKey}, not ${req}.`);
+  if (ctx?.input?.changeId && id !== ctx.input.changeId) throw refuse(`This run is about ${ctx.input.changeId}, not ${id}.`);
   const t = await deps.trace(req);
   const gaps = t.gaps.filter((g) => g.changeId === id);
-  if (!gaps.length) throw new Error(`${id} has no open gap on ${req}.`);
+  if (!gaps.length) throw refuse(`${id} has no open gap on ${req}.`);
   const rcs = t.riskControls.filter((rc) => gaps.some((g) => g.riskControl === rc.key));
   return { req, id, gaps, rcs };
 }
@@ -309,20 +321,40 @@ export function makeTools(deps) {
   // Reviewers can't be requested on the Bitbucket PR itself (ADR 0006), so the request goes on the
   // requirement. A Jira comment notifies watchers and names people, so this is 'irreversible':
   // it always waits for a person, whatever the app's policy says.
+  // The rules a write must meet, shared by its precheck and its run().
+  async function checkReview({ requirementKey, changeId, riskClass }, ctx) {
+    const { req: key, id, gaps, rcs } = await bindWrite(deps, ctx, { requirementKey, changeId });
+    const cls = up(riskClass);
+    const reviewGap = gaps.some((g) => ['independent', 'qualified'].includes(g.code) && rcs.find((rc) => rc.key === g.riskControl)?.riskClass === cls);
+    if (!reviewGap) throw refuse(`${id} has no open approval gap on a Class ${cls} risk control of ${key}.`);
+    const { config } = await deps.loadProject(projectOf(null, key, ctx));
+    const reviewers = config.reviewerGroups?.[cls] ?? [];
+    if (!reviewers.length) throw refuse(`No reviewers configured for Class ${cls}.`);
+    return { key, id, cls, reviewers };
+  }
+
+  async function checkTestTask({ testKey, changeId, requirementKey }, ctx) {
+    const key = inScope(testKey, ctx);
+    const requirement = ctx?.input?.requirementKey ?? requirementKey;
+    if (!requirement) throw refuse('Give the requirement the change belongs to.');
+    const { id, gaps, rcs } = await bindWrite(deps, ctx, { requirementKey: requirement, changeId });
+    const testGapRcs = rcs.filter((rc) => gaps.some((g) => g.code === 'test' && g.riskControl === rc.key));
+    if (!testGapRcs.some((rc) => (rc.testKeys ?? rc.tests?.map((x) => x.key) ?? []).includes(key))) {
+      throw refuse(`${key} is not a test linked to a risk control where ${id} has an open test gap.`);
+    }
+    return { key, id };
+  }
+
   const request_qualified_review = {
     name: 'request_qualified_review',
     description:
       "Ask the qualified reviewers for a risk class to review a change, with a comment on the requirement naming the change and the reviewers. Notifies watchers. Use for an open gap with code 'independent' or 'qualified'; riskClass is the class of that gap's risk control.",
     effect: 'irreversible',
     schema: obj({ requirementKey: keyArg('Requirement work item key'), changeId: changeArg('Change ID, e.g. PR-112'), riskClass: { type: 'string', enum: ['A', 'B', 'C', 'D', 'a', 'b', 'c', 'd'], description: 'Risk class letter, A to D' } }, ['requirementKey', 'changeId', 'riskClass']),
-    async run({ requirementKey, changeId, riskClass }, ctx) {
-      const { req: key, id, gaps, rcs } = await bindWrite(deps, ctx, { requirementKey, changeId });
-      const cls = up(riskClass);
-      const reviewGap = gaps.some((g) => ['independent', 'qualified'].includes(g.code) && rcs.find((rc) => rc.key === g.riskControl)?.riskClass === cls);
-      if (!reviewGap) throw new Error(`${id} has no open approval gap on a Class ${cls} risk control of ${key}.`);
-      const { config } = await deps.loadProject(projectOf(null, key, ctx));
-      const reviewers = config.reviewerGroups?.[cls] ?? [];
-      if (!reviewers.length) throw new Error(`No reviewers configured for Class ${cls}.`);
+    // Refuses before a person is asked (#47), and again in run(): the gaps can change in between.
+    precheck: (args, ctx) => asPrecheck(checkReview(args, ctx)),
+    async run(args, ctx) {
+      const { key, id, cls, reviewers } = await checkReview(args, ctx);
       const done = await once(deps, ctx, async () => ({
         commentId: (
           await deps.addComment(key, [
@@ -345,15 +377,9 @@ export function makeTools(deps) {
       { testKey: keyArg('Test work item key'), changeId: changeArg('Change ID the run must follow'), requirementKey: keyArg('Requirement work item key; taken from the run when there is one') },
       ['testKey', 'changeId'],
     ),
-    async run({ testKey, changeId, requirementKey }, ctx) {
-      const key = inScope(testKey, ctx);
-      const requirement = ctx?.input?.requirementKey ?? requirementKey;
-      if (!requirement) throw new Error('Give the requirement the change belongs to.');
-      const { id, gaps, rcs } = await bindWrite(deps, ctx, { requirementKey: requirement, changeId });
-      const testGapRcs = rcs.filter((rc) => gaps.some((g) => g.code === 'test' && g.riskControl === rc.key));
-      if (!testGapRcs.some((rc) => (rc.testKeys ?? rc.tests?.map((x) => x.key) ?? []).includes(key))) {
-        throw new Error(`${key} is not a test linked to a risk control where ${id} has an open test gap.`);
-      }
+    precheck: (args, ctx) => asPrecheck(checkTestTask(args, ctx)),
+    async run(args, ctx) {
+      const { key, id } = await checkTestTask(args, ctx);
       const summary = `Run ${key} after ${id} merged`;
       const text = `Provenance: ${id} changed code under the risk control that ${key} verifies, and ${key} has not passed since. Run it and record the result on ${key}.`;
       const done = await once(deps, ctx, async () => {

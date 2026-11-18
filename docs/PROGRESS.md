@@ -187,3 +187,8 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - #55: a read that failed now gives a failure token (like `c2:failed`). A claim that cites only that token survives grounding, marked `failed`, and the shared timeline shows it as "Could not read". Scenario 10 now expects that claim (`failureIncludes: ['PR-999']`) next to a real claim citing PROV-1. The prompt tells the agent to cite a failed read that way, in a claim of its own. The app renders agent answers only through the shared `AgentTimeline`, so no other UI change was needed.
 - `live.js` no longer logs cost itself: the shared handler now logs an `evalCost` line per scenario.
 - The `record_verdict` re-ask (#54) stays app-side.
+
+## 2026-11-18 — write prechecks; runtime at hub 9b0db81
+- `vendor/agent` is now hub 9b0db81 file for file. Main had the fe4f472 copy, because PR 61's branch was squash-merged before its last commit.
+- Both write tools now have a `precheck`: the same rule as their `run()` (`checkReview`, `checkTestTask`), run before a person is asked. A review for a risk class with no open approval gap, or a test task for a test that isn't on the change's test gap, is refused and the reason goes back to the agent; nobody sees an approval for it. The rules still run again in `run()` after approval. Rule refusals are marked; an error from Jira is rethrown, so the runtime fails closed without showing it to the model.
+- Evals: every scenario supplies the real prechecks over its own data (`prechecks`, hub #49). New replay scenarios 12 (wrong risk class) and 13 (wrong test) show a precheck refusing; with the precheck skipped, the same recordings put the wrong call to a person and fail the app checks.

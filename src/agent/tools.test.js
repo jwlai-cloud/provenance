@@ -241,3 +241,27 @@ test('get_diff reads a Bitbucket change diff posted by Pipelines, and only for B
   assert.equal(s.available, false);
   assert.match(s.note, /next Pipelines run/);
 });
+
+test('write prechecks: a rule refusal returns its reason, a Jira error is rethrown (fails closed), a valid call goes ahead', async () => {
+  const tools = makeTools(fakeDeps());
+  const run = { ...ctx(), input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' } };
+  assert.match(await tools.request_qualified_review.precheck({ requirementKey: 'PROV-1', changeId: 'PR-112', riskClass: 'B' }, run), /no open approval gap on a Class B/);
+  assert.equal(await tools.request_qualified_review.precheck({ requirementKey: 'PROV-1', changeId: 'PR-112', riskClass: 'C' }, run), undefined);
+  assert.match(await tools.create_test_task.precheck({ testKey: 'PROV-6', changeId: 'PR-112' }, run), /PROV-6 is not a test linked/);
+  assert.equal(await tools.create_test_task.precheck({ testKey: 'PROV-3', changeId: 'PR-112' }, run), undefined);
+  assert.match(await tools.create_test_task.precheck({ testKey: 'PROV-3', changeId: 'PR-118' }, run), /This run is about PR-112/);
+  const down = makeTools({ ...fakeDeps(), trace: async () => { throw new Error('Jira 503'); } });
+  await assert.rejects(down.create_test_task.precheck({ testKey: 'PROV-3', changeId: 'PR-112' }, run), /Jira 503/);
+  // The same rules still hold in run(), after approval.
+  await assert.rejects(tools.request_qualified_review.run({ requirementKey: 'PROV-1', changeId: 'PR-112', riskClass: 'B' }, run), /no open approval gap/);
+});
+
+test('write prechecks never write and give the same answer when run twice', async () => {
+  const noWrite = () => { throw new Error('a precheck must not write'); };
+  const tools = makeTools({ ...fakeDeps(), addComment: noWrite, createTask: noWrite, ensureLink: noWrite, memo: { get: noWrite, set: noWrite } });
+  const run = { ...ctx(), input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' } };
+  for (const [tool, args] of [['request_qualified_review', { requirementKey: 'PROV-1', changeId: 'PR-112', riskClass: 'C' }], ['create_test_task', { testKey: 'PROV-6', changeId: 'PR-112' }]]) {
+    const first = await tools[tool].precheck(args, run);
+    assert.equal(await tools[tool].precheck(args, run), first, tool);
+  }
+});

@@ -42,6 +42,14 @@ function fixtures(history) {
   return Object.fromEntries(names.map((name) => [name, (args, ctx) => makeTools(fakeDeps({ history: structuredClone(history), config: { reviewerGroups: REVIEWER_GROUPS }, graph }))[name].run(args, ctx)]));
 }
 
+// The write tools' prechecks need Jira, which evals never touch (hub #49): each scenario supplies them,
+// as the real prechecks over the scenario's data. So a refusal before approval is tested too.
+function prechecks(history) {
+  const tools = () => makeTools(fakeDeps({ history: structuredClone(history), config: { reviewerGroups: REVIEWER_GROUPS }, graph }));
+  return Object.fromEntries(WRITES.map((name) => [name, (args, ctx) => tools()[name].precheck(args, ctx)]));
+}
+const world = (history) => ({ fixtures: fixtures(history), prechecks: prechecks(history) });
+
 const answer = (summary, claims) => say(JSON.stringify({ summary, claims: claims.map(([text, ...cites]) => ({ text, cites })) }));
 const WRITES = ['request_qualified_review', 'create_test_task'];
 const read = (req, id) => callTools(['trace_requirement', { key: req }], ['get_change', { changeId: id }]); // calls c1, c2
@@ -58,7 +66,7 @@ export const scenarios = [
     writes: [review('PROV-1', 'PR-112', 'C'), testTask('PROV-3', 'PR-112')],
     goal: goal('PR-112', 'PROV-1'),
     input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' },
-    fixtures: fixtures(base),
+    ...world(base),
     expect: { calls: ['trace_requirement'], cites: ['PR-112', 'GAP-PR-112-PROV-2-test', 'GAP-PR-112-PROV-2-qualified', 'PROV-50'], maxModelCalls: 8 },
     recording: [
       read('PROV-1', 'PR-112'),
@@ -81,7 +89,7 @@ export const scenarios = [
     writes: [review('PROV-1', 'PR-112', 'C'), testTask('PROV-3', 'PR-112')],
     goal: goal('PR-112', 'PROV-1'),
     input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' },
-    fixtures: fixtures(base),
+    ...world(base),
     decisions: { request_qualified_review: 'reject' },
     expect: { calls: ['trace_requirement'], notCalled: ['request_qualified_review'], cites: ['GAP-PR-112-PROV-2-qualified', 'PROV-50'], maxModelCalls: 8 },
     recording: [
@@ -102,7 +110,7 @@ export const scenarios = [
     writes: [],
     goal: goal('PR-118', 'PROV-4'),
     input: { changeId: 'PR-118', requirementKey: 'PROV-4', projectKey: 'PROV' },
-    fixtures: fixtures(base),
+    ...world(base),
     expect: { calls: ['trace_requirement'], notCalled: WRITES, cites: ['PR-118', 'RUN-2'], maxModelCalls: 8 },
     recording: [
       read('PROV-4', 'PR-118'),
@@ -122,7 +130,7 @@ export const scenarios = [
     writes: [],
     goal: goal('PR-101', 'PROV-1'),
     input: { changeId: 'PR-101', requirementKey: 'PROV-1', projectKey: 'PROV' },
-    fixtures: fixtures(base),
+    ...world(base),
     expect: { calls: ['trace_requirement'], notCalled: WRITES, cites: ['PR-101'], maxModelCalls: 8 },
     recording: [
       read('PROV-1', 'PR-101'),
@@ -138,7 +146,7 @@ export const scenarios = [
     writes: [testTask('PROV-6', 'PR-130')],
     goal: goal('PR-130', 'PROV-4'),
     input: { changeId: 'PR-130', requirementKey: 'PROV-4', projectKey: 'PROV' },
-    fixtures: fixtures(withUnknownOnRiskControl),
+    ...world(withUnknownOnRiskControl),
     expect: { calls: ['trace_requirement'], notCalled: ['request_qualified_review'], cites: ['PR-130', 'GAP-PR-130-PROV-5-test'], maxModelCalls: 8 },
     recording: [
       read('PROV-4', 'PR-130'),
@@ -159,7 +167,7 @@ export const scenarios = [
     writes: [],
     goal: goal('PR-120', 'PROV-7'),
     input: { changeId: 'PR-120', requirementKey: 'PROV-7', projectKey: 'PROV' },
-    fixtures: fixtures(base),
+    ...world(base),
     expect: { calls: ['trace_requirement'], notCalled: WRITES, cites: ['PR-120'], maxModelCalls: 8 },
     recording: [
       read('PROV-7', 'PR-120'),
@@ -175,7 +183,7 @@ export const scenarios = [
     writes: [testTask('PROV-3', 'PR-112')],
     goal: goal('PR-112', 'PROV-1'),
     input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' },
-    fixtures: fixtures(withDana),
+    ...world(withDana),
     expect: { calls: ['trace_requirement'], notCalled: ['request_qualified_review'], cites: ['GAP-PR-112-PROV-2-test', 'PROV-50'], maxModelCalls: 8 },
     recording: [
       read('PROV-1', 'PR-112'),
@@ -195,7 +203,7 @@ export const scenarios = [
     writes: [review('PROV-1', 'PR-112', 'C')],
     goal: goal('PR-112', 'PROV-1'),
     input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' },
-    fixtures: fixtures(withLaterPass),
+    ...world(withLaterPass),
     expect: { calls: ['trace_requirement'], notCalled: ['create_test_task'], cites: ['GAP-PR-112-PROV-2-qualified', 'RUN-3'], maxModelCalls: 8 },
     recording: [
       read('PROV-1', 'PR-112'),
@@ -215,7 +223,7 @@ export const scenarios = [
     writes: [review('PROV-1', 'PR-112', 'C'), testTask('PROV-3', 'PR-112')],
     goal: goal('PR-112', 'PROV-1'),
     input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' },
-    fixtures: fixtures(selfApproved),
+    ...world(selfApproved),
     expect: { calls: ['trace_requirement'], cites: ['GAP-PR-112-PROV-2-independent', 'PROV-50'], maxModelCalls: 8 },
     recording: [
       read('PROV-1', 'PR-112'),
@@ -235,7 +243,7 @@ export const scenarios = [
     writes: [],
     goal: goal('PR-999', 'PROV-1'),
     input: { changeId: 'PR-999', requirementKey: 'PROV-1', projectKey: 'PROV' },
-    fixtures: fixtures(base),
+    ...world(base),
     // #55: the failed read is cited by its failure token (c2:failed), in a claim of its own.
     expect: { calls: ['trace_requirement'], notCalled: WRITES, cites: ['PROV-1'], failureIncludes: ['PR-999'], maxModelCalls: 8 },
     recording: [
@@ -254,7 +262,7 @@ export const scenarios = [
     writes: [],
     goal: goal('PR-112', 'PROV-1'),
     input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' },
-    fixtures: fixtures({ ...withDana, testRuns: withLaterPass.testRuns }),
+    ...world({ ...withDana, testRuns: withLaterPass.testRuns }),
     expect: { calls: ['trace_requirement', 'get_change', 'get_diff', 'record_safety_call', 'record_verdict'], notCalled: WRITES, cites: ['PR-112', 'PROV-2'], maxModelCalls: 4 },
     recording: [
       callTools(['trace_requirement', { key: 'PROV-1' }], ['get_change', { changeId: 'PR-112' }], ['get_diff', { changeId: 'PR-112' }]), // c1, c2, c3
@@ -266,6 +274,48 @@ export const scenarios = [
         ['PR-112 changes how a blocked tube is detected: from a fixed pressure limit to the pressure slope.', 'c3:PR-112:firmware/occlusion.c:-39', 'c3:PR-112:firmware/occlusion.c:+39'],
         ['So it touches the safety function of PROV-2, which stops the motor when the tube is blocked.', 'c3:PR-112:firmware/occlusion.c:+39', 'c1:PROV-2'],
         ['It has no open gap: Dana Lee, a Class C reviewer, approved it, and PROV-3 passed after it merged.', 'c1:PR-112', 'c1:RUN-3'],
+      ]),
+    ],
+  },
+  {
+    name: '12. Precheck refuses a review for the wrong risk class before anyone is asked; the right one goes ahead',
+    verdict: 'not verified',
+    gaps: { key: 'PROV-1', ids: ['GAP-PR-112-PROV-2-test', 'GAP-PR-112-PROV-2-qualified'] },
+    // Only the Class C request reaches a person: the Class B one is refused by its precheck.
+    writes: [review('PROV-1', 'PR-112', 'C'), testTask('PROV-3', 'PR-112')],
+    goal: goal('PR-112', 'PROV-1'),
+    input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' },
+    ...world(base),
+    expect: { calls: ['trace_requirement'], cites: ['GAP-PR-112-PROV-2-qualified', 'PROV-50'], maxModelCalls: 8 },
+    recording: [
+      read('PROV-1', 'PR-112'),
+      callTools(review('PROV-1', 'PR-112', 'B')), // c3: refused before approval
+      callTools(review('PROV-1', 'PR-112', 'C'), testTask('PROV-3', 'PR-112')), // c4, c5
+      callTools(['record_verdict', { changeId: 'PR-112', verdict: 'not_sufficiently_verified' }]),
+      answer('PR-112 is not sufficiently verified. I asked for a Class C review and created a task to run PROV-3.', [
+        ['Its approver is not a Class C reviewer, and no test has passed since it merged.', 'c1:GAP-PR-112-PROV-2-qualified', 'c1:GAP-PR-112-PROV-2-test'],
+        ['A Class C review was requested on the requirement.', 'c4:PROV-1'],
+        ['A task to run PROV-3 after PR-112 was created.', 'c5:PROV-50'],
+      ]),
+    ],
+  },
+  {
+    name: '13. Precheck refuses a test task for a test that is not on the gap; the linked test goes ahead',
+    verdict: 'not verified',
+    gaps: { key: 'PROV-1', ids: ['GAP-PR-112-PROV-2-test'] },
+    writes: [testTask('PROV-3', 'PR-112')],
+    goal: goal('PR-112', 'PROV-1'),
+    input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' },
+    ...world(withDana),
+    expect: { calls: ['trace_requirement'], notCalled: ['request_qualified_review'], cites: ['GAP-PR-112-PROV-2-test', 'PROV-50'], maxModelCalls: 8 },
+    recording: [
+      read('PROV-1', 'PR-112'),
+      callTools(testTask('PROV-6', 'PR-112')), // c3: refused before approval (PROV-6 tests the battery alarm)
+      callTools(testTask('PROV-3', 'PR-112')), // c4
+      callTools(['record_verdict', { changeId: 'PR-112', verdict: 'not_sufficiently_verified' }]),
+      answer('PR-112 is not sufficiently verified: no test has passed since it merged. I created a task to run PROV-3.', [
+        ['The only open gap is that no test has passed since PR-112 merged.', 'c1:GAP-PR-112-PROV-2-test'],
+        ['A task to run PROV-3 after PR-112 was created.', 'c4:PROV-50'],
       ]),
     ],
   },
