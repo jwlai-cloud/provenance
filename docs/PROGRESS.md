@@ -159,5 +159,5 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - Before the run: the Provenance page loaded on 2.61.0 and the logs had no errors (the check the site maintenance blocked earlier).
 - A new EVAL_TOKEN was set for this run; it is not in the repo or in messages.
 
-## 2026-11-19 — record format proposed (#10)
-- ADR 0008 compares a Confluence page only, page plus a PDF snapshot at sign-off, and PDF only. It recommends page only for Codegeist, with the PDF snapshot as the next step if the QA/RA advisor says auditors want a filed document. Decision pending with the coordinator.
+## 2026-11-18 — record format proposed (#10)
+- ADR 0008 compares five options, from the Confluence page only to a PDF built from the signed version. It recommends the page only for Codegeist, plus storing the signed body at sign-off if that's small. If the QA/RA advisor says auditors need a file, the next step is a PDF built on request from the signed version, which needs no new scope. Decision pending with the coordinator.
