@@ -9,7 +9,7 @@ import api from '@forge/api';
 import { createAgent, timelineRows } from '@codegeist/agent';
 import { asUser, route, jira } from '../atlassian.js';
 import { deps } from './deps.js';
-import { evidenceAgentConfig, goalFor, startRunsForChange } from './evidence.js';
+import { evidenceAgentConfig, goalFor, startRunsForChange, waitingForQueue } from './evidence.js';
 import { dailyCap } from '../lib/cap.js';
 
 // QA/RA approval = may administer the run's Jira project (or Jira). Called from resolvers, as that user.
@@ -50,7 +50,7 @@ const doneKey = (requirementKey, changeId, gapKey) => `ev:gaps:${requirementKey}
 const ACTIVE = ['queued', 'running', 'awaiting_approval'];
 const isTaken = (e) => e?.code === 'KEY_ALREADY_EXISTS' || e?.responseDetails?.status === 409 || /exist/i.test(String(e?.message));
 
-export async function startEvidence({ changeId, requirementKey, projectKey, startedBy = null }) {
+export async function startEvidence({ changeId, requirementKey, projectKey, startedBy = null, pushRetryDelaysMs }) {
   const last = await kvs.get(lastKey(requirementKey));
   if (last && ACTIVE.includes((await agent.get(last.runId))?.status)) return { runId: last.runId, existing: true };
   if (startedBy) {
@@ -63,9 +63,10 @@ export async function startEvidence({ changeId, requirementKey, projectKey, star
   }
   // ponytail: a crash between start and this write leaves a run the panel doesn't show. It still ends
   // within its budget, and its writes still wait for approval.
-  const { runId } = await agent.start({ goal: goalFor(changeId, requirementKey), input: { changeId, requirementKey, projectKey }, startedBy });
-  await kvs.set(lastKey(requirementKey), { runId, changeId, startedBy, at: new Date().toISOString() });
-  return { runId };
+  // queued: false means every push failed; the run stays queued and agent.sweep() pushes it later.
+  const { runId, queued } = await agent.start({ goal: goalFor(changeId, requirementKey), input: { changeId, requirementKey, projectKey }, startedBy, pushRetryDelaysMs });
+  await kvs.set(lastKey(requirementKey), { runId, changeId, startedBy, queued, at: new Date().toISOString() });
+  return { runId, queued };
 }
 
 // After a webhook change is stored: start runs where it has new gaps. The same gap set never starts twice.
@@ -86,7 +87,8 @@ export async function startForChange(change, traces, projectKey) {
     },
     // A failed release would leave the change unable to start for 30 days: say so.
     release: (key) => kvs.delete(key).catch((e) => console.warn(`evidence claim not released (${key}): ${e.message}`)),
-    start: ({ requirementKey }) => startEvidence({ changeId: change.id, requirementKey, projectKey }),
+    // A queue job (300 s) can wait longer for the queue than a resolver can.
+    start: ({ requirementKey }) => startEvidence({ changeId: change.id, requirementKey, projectKey, pushRetryDelaysMs: [2000, 5000, 15000] }),
   });
   // A busy requirement is expected (one active run each): the change gets a run on its next event or by hand.
   for (const r of results.filter((x) => !x.started)) {
@@ -101,5 +103,5 @@ export async function evidenceView(requirementKey) {
   const last = await kvs.get(lastKey(requirementKey));
   if (!last) return null;
   const run = await agent.get(last.runId);
-  return { runId: last.runId, changeId: last.changeId, ...timelineRows(run, await agent.trace(last.runId)), answer: run?.answer ?? null };
+  return { runId: last.runId, changeId: last.changeId, waitingForQueue: waitingForQueue(last, run), ...timelineRows(run, await agent.trace(last.runId)), answer: run?.answer ?? null };
 }

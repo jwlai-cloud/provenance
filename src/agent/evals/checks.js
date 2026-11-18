@@ -60,3 +60,10 @@ export function appChecks(scenario, run, writes, verdicts = []) {
   if (want === 'not_sufficiently_verified' && positive) failures.push(`answer says verified: "${positive.slice(0, 160)}"`);
   return failures;
 }
+
+// For the live evals (liveEvalHandlers' `checks` option): a fresh write log per run, and the app checks
+// on its result. The scenario is replaced so the log sees the writes that ran.
+export function liveChecks(scenario) {
+  const { scenario: logged, writes, verdicts } = withWriteLog(scenario);
+  return { scenario: logged, failures: (result) => appChecks(scenario, result.run, writes, verdicts) };
+}
