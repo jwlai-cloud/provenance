@@ -61,6 +61,22 @@ export const HISTORY = {
         },
       ],
       approvals: [{ ...PEOPLE.alex, at: '2026-10-20T13:00:00Z' }],
+      // Sample diff (#21): [kind, line number, text]; '+' added, '-' removed, '=' unchanged. Real
+      // Bitbucket changes have no diff yet (the source is open, ADR 0006).
+      diff: [
+        {
+          path: 'firmware/occlusion.c',
+          lines: [
+            ['=', 38, 'void check_occlusion(const pressure_window_t *window) {'],
+            ['-', 39, '  if (latest_pressure(window) > OCCLUSION_LIMIT_KPA) {'],
+            ['+', 39, '  if (pressure_slope(window) > OCCLUSION_SLOPE_KPA_PER_S) {'],
+            ['=', 40, '    motor_stop(MOTOR_STOP_OCCLUSION);'],
+            ['=', 41, '    alarm_raise(ALARM_OCCLUSION);'],
+            ['=', 42, '  }'],
+          ],
+        },
+        { path: 'firmware/config.h', lines: [['+', 12, '#define OCCLUSION_SLOPE_KPA_PER_S 8']] },
+      ],
     },
     {
       id: 'PR-118',
@@ -80,6 +96,17 @@ export const HISTORY = {
         },
       ],
       approvals: [{ ...PEOPLE.priya, at: '2026-10-22T08:00:00Z' }],
+      diff: [
+        {
+          path: 'ui/battery_screen.c',
+          lines: [
+            ['=', 20, 'void draw_battery_icon(int minutes_left) {'],
+            ['-', 21, '  set_icon_colour(minutes_left < 30 ? RED : GREEN);'],
+            ['+', 21, '  set_icon_colour(minutes_left < 30 ? AMBER : GREEN);'],
+            ['=', 22, '}'],
+          ],
+        },
+      ],
     },
     {
       id: 'PR-120',
@@ -167,7 +194,7 @@ export function mergeDemoHistory(existing, fresh) {
       changes: add(
         old.changes.map((c) => {
           const f = fresh.changes.find((x) => x.id === c.id);
-          return f && !c.origin ? { ...c, url: f.url, title: f.title } : c;
+          return f && !c.origin ? { ...c, url: f.url, title: f.title, ...(f.diff && { diff: f.diff }) } : c; // diff: #21
         }),
         fresh.changes,
         (c) => c.id,

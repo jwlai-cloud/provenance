@@ -60,6 +60,13 @@ const Evidence = ({ gaps, view, busy, onStart, onDecide }) => {
         </Inline>
       )}
       {view?.waitingForQueue && <Text>Waiting for the queue. The run starts on its own, usually within about 11 minutes.</Text>}
+      {(view?.safety ?? []).map((c) => (
+        <SectionMessage key={c.riskControl} appearance={c.touches === 'yes' ? 'warning' : 'information'} title={`Touches the safety function of ${c.riskControl}: ${c.touches}`}>
+          <Text>{c.reason}</Text>
+          {c.lineIds.length > 0 && <Text>{`Lines: ${c.lineIds.map((l) => l.split(':').slice(1).join(':')).join(', ')}`}</Text>}
+          <Text>The agent's reading of the diff, for the reviewer. The rules above decide the gaps.</Text>
+        </SectionMessage>
+      ))}
       {view ? (
         <AgentTimeline view={view} busy={busy} onApprove={(callId) => onDecide(view.runId, callId, true)} onReject={(callId) => onDecide(view.runId, callId, false)} />
       ) : (
