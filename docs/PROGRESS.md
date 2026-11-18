@@ -158,3 +158,6 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
   - Scenario 10 (change not in the history): every claim dropped for citing unknown IDs, so PROV-1 was never cited. A failed read gives no citation token (#55).
 - Before the run: the Provenance page loaded on 2.61.0 and the logs had no errors (the check the site maintenance blocked earlier).
 - A new EVAL_TOKEN was set for this run; it is not in the repo or in messages.
+
+## 2026-11-19 — record format proposed (#10)
+- ADR 0008 compares a Confluence page only, page plus a PDF snapshot at sign-off, and PDF only. It recommends page only for Codegeist, with the PDF snapshot as the next step if the QA/RA advisor says auditors want a filed document. Decision pending with the coordinator.
