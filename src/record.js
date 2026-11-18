@@ -7,9 +7,9 @@ import { createLlm, MODELS } from '@codegeist/llm';
 import { asUser, route, confluence } from './atlassian.js';
 import { keepCited } from './lib/provenance.js';
 import { historySource } from './data.js';
+import { dailyCap } from './lib/cap.js';
 
-// 50 model calls per install per day (same cap as DDG until credit rates are published).
-export const llm = createLlm({ chat, store: kvs, dailyCap: 50 });
+export const llm = createLlm({ chat, store: kvs, dailyCap: dailyCap() });
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const a = (href, text) => (href ? `<a href="${esc(href)}">${esc(text)}</a>` : esc(text));
