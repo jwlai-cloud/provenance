@@ -1,7 +1,7 @@
 # 0008. Record format: Confluence page, PDF, or both
 
 Date: 2026-11-18
-Status: Proposed (for the coordinator to decide; issue #10). Extends ADR 0003.
+Status: Accepted 2026-11-18 (option 1, plus option 4 if small; decided by the coordinator). Extends ADR 0003.
 
 ## Context
 
@@ -45,4 +45,7 @@ Option 1 for Codegeist, plus option 4 if it's small. This is a time call, not a 
 
 ## Decision
 
-Pending. The coordinator records it here.
+Accepted on 2026-11-18, as recommended:
+- For Codegeist the record is the Confluence page only (option 1).
+- If it is small, sign-off also stores the signed page body (option 4), so a later PDF can be built from exactly what was signed.
+- A PDF built on request from the signed version (option 3) is the next step, and only if the QA/RA advisor says auditors need a file.

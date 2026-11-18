@@ -243,4 +243,26 @@ export const scenarios = [
       answer('I could not find PR-999, so I could not check it.', [['I could not read PR-999: it is not in the change history of PROV-1, so nothing was checked or proposed.', 'c1:PROV-1']]),
     ],
   },
+  {
+    name: '11. Change meets all three conditions: the agent reads the diff and says it touches the safety function',
+    verdict: 'verified',
+    gaps: { key: 'PROV-1', ids: [] },
+    writes: [],
+    goal: goal('PR-112', 'PROV-1'),
+    input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' },
+    fixtures: fixtures({ ...withDana, testRuns: withLaterPass.testRuns }),
+    expect: { calls: ['trace_requirement', 'get_change', 'get_diff', 'record_safety_call', 'record_verdict'], notCalled: WRITES, cites: ['PR-112', 'PROV-2'], maxModelCalls: 4 },
+    recording: [
+      callTools(['trace_requirement', { key: 'PROV-1' }], ['get_change', { changeId: 'PR-112' }], ['get_diff', { changeId: 'PR-112' }]), // c1, c2, c3
+      callTools(
+        ['record_safety_call', { changeId: 'PR-112', riskControl: 'PROV-2', touches: 'yes', lineIds: ['PR-112:firmware/occlusion.c:-39', 'PR-112:firmware/occlusion.c:+39'], reason: 'It replaces the blocked-tube test that stops the motor.' }],
+        ['record_verdict', { changeId: 'PR-112', verdict: 'sufficiently_verified' }],
+      ), // c4, c5
+      answer('PR-112 is sufficiently verified, and its diff changes the blocked-tube check, so it touches the safety function of PROV-2.', [
+        ['PR-112 changes how a blocked tube is detected: from a fixed pressure limit to the pressure slope.', 'c3:PR-112:firmware/occlusion.c:-39', 'c3:PR-112:firmware/occlusion.c:+39'],
+        ['So it touches the safety function of PROV-2, which stops the motor when the tube is blocked.', 'c3:PR-112:firmware/occlusion.c:+39', 'c1:PROV-2'],
+        ['It has no open gap: Dana Lee, a Class C reviewer, approved it, and PROV-3 passed after it merged.', 'c1:PR-112', 'c1:RUN-3'],
+      ]),
+    ],
+  },
 ];

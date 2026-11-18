@@ -7,10 +7,10 @@ import { scenarios } from './scenarios.js';
 // Tools are replaced by each scenario's fixtures, so the deps passed here are never called.
 const config = evidenceAgentConfig({});
 
-test('Evidence agent: 10 golden scenarios replay green', async () => {
+test('Evidence agent: 11 golden scenarios replay green', async () => {
   const r = await runEvals(config, scenarios);
   for (const x of r.results) assert.deepEqual(x.failures, [], x.name);
-  assert.equal(r.total, 10);
+  assert.equal(r.total, 11);
   assert.equal(r.rate, 1);
 });
 
