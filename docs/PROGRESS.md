@@ -174,5 +174,10 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - Replay scenario 11 (hand-written recording) runs the whole path: the diff is read, the call is accepted, the verdict is recorded, and the answer cites the diff lines.
 - Not done: diffs for real Bitbucket PRs. Webhooks carry no diff and the app can't call the Bitbucket API (ADR 0006). The source is open with the coordinator. Until then, real PRs get "unclear". Not run live (no paid runs), so the panel line hasn't been seen on the site.
 
+## 2026-11-18 — pull request diffs from a Pipelines step (#21)
+- Decision (ADR 0006 addendum): sample diffs are the judge path; a Bitbucket Pipelines step is the real-repo source; a second app is rejected.
+- `docs/bitbucket-pipelines.yml` posts each pull request's `git diff`, signed with the repository's secret from a secured variable. The web trigger checks the signature as for webhooks, accepts only connected repositories, parses the diff (`src/lib/diff.js`: hunk-counted, so content like `+++ x` stays content) and stores up to 300 lines in Forge storage for 90 days, flagged when cut. `get_diff` reads it for Bitbucket changes only while its commit is the pull request's latest; an older one is reported as waiting for the next run.
+- Checked: the dev web trigger (2.68.0) answers 401 to an unsigned diff post. Locally, the step's script ran against a scratch git repo with a stub `curl`: it skips cleanly without the variables, and otherwise builds a body that the app's signature check accepts byte for byte and the parser reads. Not checked: a real Pipelines run. Pushing the file and adding the secured variables is the user's step.
+
 ## 2026-11-18 — record format proposed (#10)
 - ADR 0008 compares five options, from the Confluence page only to a PDF built from the signed version. It recommends the page only for Codegeist, plus storing the signed body at sign-off if that's small. If the QA/RA advisor says auditors need a file, the next step is a PDF built on request from the signed version, which needs no new scope. Decided 2026-11-18: page only for Codegeist, plus the signed body stored at sign-off if small (ADR 0008).

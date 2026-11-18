@@ -6,7 +6,7 @@ import { evaluate, label, latestRun } from '../lib/provenance.js';
  * fakeDeps({ history, config, graph })
  * graph: { [requirementKey]: { summary, riskControls: [{ key, summary, riskClass, tests: [testKey] }] } }
  */
-export function fakeDeps({ history, config, graph }) {
+export function fakeDeps({ history, config, graph, diffs = {} }) {
   const comments = [];
   const tasks = [];
   const memo = new Map();
@@ -42,6 +42,7 @@ export function fakeDeps({ history, config, graph }) {
     },
     loadProject: async () => ({ history, config }),
     labelledChanges: (h) => h.changes.map((c) => ({ ...c, author: c.author?.name ?? 'unknown', ...label(c, h.agentSessions), approvals: approvalsOf(c) })),
+    storedDiff: async (changeId) => diffs[changeId] ?? null, // Pipelines diffs (#21)
     memo: { get: async (k) => memo.get(k), set: async (k, v) => void memo.set(k, v) },
     addComment: async (key, parts) => {
       const c = { id: String(comments.length + 1), key, text: parts.map((p) => p.join('')).join('\n') };

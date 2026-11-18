@@ -9,6 +9,7 @@
 // src/agent/deps.js holds the real Jira-backed deps.
 
 import { label as labelChange, latestRun } from '../lib/provenance.js';
+import { diffFreshness } from '../lib/diff.js';
 
 const RULE =
   'An AI-authored, AI-assisted or unknown change on a risk control needs all three: (1) approval by a human who did not run the agent, (2) a linked test that passed after the change merged, (3) an approver in the reviewer group for the risk class.';
@@ -204,7 +205,7 @@ export function makeTools(deps) {
 
   // #21: does the change touch the safety function? The diff is read here; the call is the model's,
   // recorded with the lines that show it. It is advice for the reviewer: the three-condition rule and the
-  // gaps don't change. Real Bitbucket changes have no stored diff yet (ADR 0006), so they say so.
+  // gaps don't change. Bitbucket changes have a diff only when the repository's Pipelines step posted it.
   // ponytail: the first 20 lines only (paths cut to 60 characters, text to 100), so the result stays under
   // the runtime's 8,000-character cut.
   // Show the lines around the risk control first when diffs get real (needs a source first).
@@ -214,11 +215,25 @@ export function makeTools(deps) {
     const { history } = await deps.loadProject(projectOf(projectKey, null, ctx));
     const c = history.changes.find((x) => x.id === id);
     if (!c) throw new Error(`No change ${changeId} in the project history.`);
-    const all = (c.diff ?? []).flatMap((f) => {
+    // Sample changes carry their diff; Bitbucket ones get it from a Pipelines step, if one posted it
+    // for the pull request's latest commit.
+    let diff = c.diff ?? [];
+    const about = {};
+    if (!c.diff && c.origin === 'bitbucket') {
+      const stored = await deps.storedDiff?.(c.id);
+      const fresh = stored && diffFreshness(stored, c);
+      if (fresh?.note) about.note = fresh.note;
+      if (fresh?.current) {
+        diff = stored.files ?? [];
+        if (stored.truncated) about.diffCut = 'Only the first part of this diff was stored: files after it are not shown.';
+        about.allFiles = stored.paths ?? [];
+      }
+    }
+    const all = diff.flatMap((f) => {
       const path = trim(f.path, 60);
       return (f.lines ?? []).map(([kind, n, text]) => ({ id: `${id}:${path}:${kind}${n}`, path, kind, n, text: trim(text, 100) }));
     });
-    return { id, change: c, shown: all.slice(0, MAX_DIFF_LINES), truncated: Math.max(0, all.length - MAX_DIFF_LINES), hasDiff: all.length > 0 };
+    return { id, change: c, shown: all.slice(0, MAX_DIFF_LINES), truncated: Math.max(0, all.length - MAX_DIFF_LINES), hasDiff: all.length > 0, about };
   };
 
   const get_diff = {
@@ -227,8 +242,8 @@ export function makeTools(deps) {
     effect: 'read',
     schema: obj({ changeId: changeArg('Change ID, e.g. PR-112'), projectKey: projectArg('Jira project key; defaults to PROV') }, ['changeId']),
     async run({ changeId, projectKey }, ctx) {
-      const { id, shown, truncated, hasDiff } = await diffOf(changeId, projectKey, ctx);
-      if (!hasDiff) return { changeId: id, cite: ctx.cite(id), available: false, note: 'No diff is stored for this change: Bitbucket diffs are not read yet. A safety call can only be "unclear".' };
+      const { id, shown, truncated, hasDiff, about } = await diffOf(changeId, projectKey, ctx);
+      if (!hasDiff) return { changeId: id, cite: ctx.cite(id), available: false, ...about, note: about.note ?? 'No diff is stored for this change (for a Bitbucket pull request, the repository has no Provenance Pipelines step, or it has not run yet). A safety call can only be "unclear".' };
       const paths = [...new Set(shown.map((l) => l.path))];
       return {
         changeId: id,
@@ -236,6 +251,9 @@ export function makeTools(deps) {
         available: true,
         files: paths.map((path) => ({ path, lines: shown.filter((l) => l.path === path).map(({ id: lineId, kind, n, text }) => ({ id: lineId, kind, n, text, cite: ctx.cite(lineId) })) })),
         linesNotShown: truncated,
+        ...(about.diffCut && { diffCut: about.diffCut }),
+        ...(about.note && { note: about.note }),
+        ...(about.allFiles?.length && { allFiles: about.allFiles.slice(0, 15).map((p) => trim(p, 60)) }),
       };
     },
   };

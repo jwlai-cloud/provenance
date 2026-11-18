@@ -217,3 +217,27 @@ test('get_diff shows at most 20 lines and stays under the runtime cut; only show
   const hidden = shownId.replace(/\+1$/, '+45');
   await assert.rejects(tools.record_safety_call.run({ changeId: 'PR-112', riskControl: 'PROV-2', touches: 'yes', lineIds: [hidden], reason: 'r' }, run), /Not lines get_diff showed/);
 });
+
+test('get_diff reads a Bitbucket change diff posted by Pipelines, and only for Bitbucket changes (#21)', async () => {
+  const { HISTORY: H, withKeys: wk } = await import('../lib/sample.js');
+  const keys = { REQ_TUBE: 'PROV-1', RC_TUBE: 'PROV-2', TEST_TUBE: 'PROV-3', REQ_BATTERY: 'PROV-4', RC_BATTERY: 'PROV-5', TEST_BATTERY: 'PROV-6', REQ_HISTORY: 'PROV-7' };
+  const h = wk(H, keys);
+  const bb = { id: 'ws/pump-PR-4', origin: 'bitbucket', title: 'x', issueKeys: ['PROV-2'], commits: [], approvals: [] };
+  const files = [{ path: 'firmware/occlusion.c', lines: [['+', 39, 'if (slope > LIMIT) {']] }];
+  const posted = { files, truncated: true, paths: ['firmware/occlusion.c', 'docs/x.md'], commit: 'bbbbbbb2222' };
+  const bbChange = { ...bb, commits: [{ sha: 'aaaaaaa1111', date: '2026-11-01T00:00:00Z' }, { sha: 'bbbbbbb2222', date: '2026-11-02T00:00:00Z' }] };
+  const diffs = { 'ws/pump-PR-4': posted, 'PR-101': posted }; // PR-101 is sample data: its own (missing) diff wins
+  const tools = makeTools(makeFakes({ history: { ...h, changes: [...h.changes, bbChange] }, config, graph, diffs }));
+  const r = await tools.get_diff.run({ changeId: 'ws/pump-PR-4' }, ctx());
+  assert.equal(r.available, true);
+  assert.equal(r.files[0].lines[0].id, 'ws/pump-PR-4:firmware/occlusion.c:+39');
+  assert.match(r.diffCut, /first part/);
+  assert.deepEqual(r.allFiles, ['firmware/occlusion.c', 'docs/x.md']);
+  assert.equal((await tools.get_diff.run({ changeId: 'PR-101' }, ctx())).available, false);
+
+  // A diff from an older push is not shown, and the safety call can only be unclear.
+  const stale = makeTools(makeFakes({ history: { ...h, changes: [...h.changes, bbChange] }, config, graph, diffs: { 'ws/pump-PR-4': { ...posted, commit: 'aaaaaaa1111' } } }));
+  const s = await stale.get_diff.run({ changeId: 'ws/pump-PR-4' }, ctx());
+  assert.equal(s.available, false);
+  assert.match(s.note, /next Pipelines run/);
+});

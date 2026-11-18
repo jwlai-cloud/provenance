@@ -55,6 +55,23 @@ When a pull request names a PROV key and its change is AI-written (or of unknown
 
 Events without a matching signature are refused. A repository can only add changes to the project it was connected to.
 
+### Optional: let the Evidence agent read pull request diffs
+
+With the webhook alone, the Evidence agent can't see what a pull request changed, so its "does this touch the safety function?" call is "unclear". A Pipelines step can send each pull request's diff:
+
+1. In the repository, open **Repository settings → Repository variables** and add two **Secured** variables:
+   - `PROVENANCE_URL`: the URL shown by **Connect repository**.
+   - `PROVENANCE_SECRET`: the secret shown there (the same one as the webhook).
+2. Copy [`docs/bitbucket-pipelines.yml`](docs/bitbucket-pipelines.yml) to `bitbucket-pipelines.yml` at the repository root (or add its step to your existing file), and enable Pipelines.
+3. Open or update a pull request. The step signs the diff with the secret and posts it.
+
+- Provenance keeps up to 300 diff lines (context included) per pull request, and the step sends at most the first 200 KB. The agent is told when a diff was cut.
+- A diff is used only while it matches the pull request's latest commit; after a new push it waits for the next pipeline run.
+- The step never fails the pipeline. Pull requests from forks don't get secured variables, so nothing is sent for them.
+- The secret stays in the secured variable; never put it in the file. Anyone who can run pipelines in the repository can read it, as with the webhook secret.
+
+The demo data already has diffs, so the judge steps don't need this.
+
 ## Develop
 
 Forge CLI 15 needs Node 22.23.4 or newer. To deploy your own copy, run `forge login`, then `forge register` to get your own app ID in `manifest.yml`.
