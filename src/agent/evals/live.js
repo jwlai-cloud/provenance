@@ -8,11 +8,12 @@ import { liveEvalHandlers } from '@codegeist/agent/evals.js';
 import { evidenceAgentConfig } from '../evidence.js';
 import { scenarios } from './scenarios.js';
 import { liveChecks } from './checks.js';
+import { requireVerdict } from '../verdict.js';
 
 const evals = liveEvalHandlers({
   agentConfig: evidenceAgentConfig({}), // tools are replaced by each scenario's fixtures
   scenarios,
-  chat,
+  chat: requireVerdict(chat), // same model call as the app (#54)
   kvs,
   queue: new Queue({ key: 'live-evals' }),
   checks: liveChecks,

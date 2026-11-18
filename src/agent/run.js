@@ -11,6 +11,7 @@ import { asUser, route, jira } from '../atlassian.js';
 import { deps } from './deps.js';
 import { evidenceAgentConfig, goalFor, startRunsForChange, waitingForQueue } from './evidence.js';
 import { dailyCap } from '../lib/cap.js';
+import { requireVerdict } from './verdict.js';
 
 // QA/RA approval = may administer the run's Jira project (or Jira). Called from resolvers, as that user.
 async function canApprove({ run }) {
@@ -28,7 +29,7 @@ async function canApprove({ run }) {
 
 export const agent = createAgent({
   ...evidenceAgentConfig(deps),
-  chat,
+  chat: requireVerdict(chat), // #54: a run can't end without record_verdict being asked for
   kvs,
   api,
   queue: new Queue({ key: 'agent-steps' }),
