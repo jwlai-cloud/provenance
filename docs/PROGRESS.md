@@ -112,3 +112,11 @@
   - Attribution looks wrong for webhook PRs: PR 2 and PR 3 show their label set by commit 8280838, which is PR 1's commit. The branch commit lookup (a storage query by key prefix) probably returns commits from other branches. Needs a check of Forge storage key-prefix queries and a test.
   - PR 3 got no run: PR 2's run was still waiting for approval (one active run per requirement), and PR 3's dedupe claim was taken anyway, so it will not start later. The claim should be released when no run starts.
   - The model first passed the repo name as projectKey to get_change. The schema refused it and the model retried, costing one step.
+
+## 2026-11-18 — fallback paths on Forge (#8)
+No model calls: the dev site ran with the new Forge variable `LLM_DAILY_CAP` set to 0 (version 2.53.0).
+- **Record, daily cap reached:** Generate record for release 2.2 made the page with the code-built summary. The page said "2 summary sentence(s) kept, 0 dropped ... (fallback)". The log said `narrative 2.2: 2 kept, 0 dropped (fallback: daily cap reached)`.
+- **Evidence agent, daily cap reached:** "Ask the Evidence agent about demo-ws/pump-firmware-PR-7" on PROV-4 stopped at once with "daily cap of 0 model calls reached", 0 tokens, $0.0000.
+- **Timeout: not checked on the site.** It needs a model call that starts and runs out of time, which costs money. The timeout uses the same fallback as the cap. The shared wrapper's unit test covers it ("non-JSON output, thrown errors and timeouts fall back").
+- **Found, not fixed:** the stopped run also shows a "Not grounded: no citations were checked" badge. A run that never called the model has no answer to ground, so the badge is misleading. It comes from the shared agent timeline (hub), not this app.
+- After the check, the variable was removed and main deployed again (cap back to 50).
