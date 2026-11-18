@@ -114,10 +114,14 @@
   - The model first passed the repo name as projectKey to get_change. The schema refused it and the model retried, costing one step.
 
 ## 2026-11-18 — rovo:skill and attribution coverage on the site (#7)
-No Forge LLM calls. Rovo Chat answered three "Trace requirement PROV-1" questions with Audit Prep.
-- **Skill works.** Rovo's debug view shows "Read Skills for agents" activating `trace-regulated-changes`, then the `trace_requirement` action, in that order. The agent profile page opens on home.atlassian.com, which the browser pane blocks, so the profile's skill list was not seen.
-- **Coverage matches the history.** The Provenance page shows 90% (9 of 10). The PROV `provenance-history` property has 10 changes; only PR-120 is unknown (commit author missing). A fresh demo has 5 changes and shows 80%, as the README says.
+No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audit Prep, read in Rovo's debug view.
+- **Skill is read, action is called.** Each run's debug view shows "Read Skills for agents" loading `trace-regulated-changes`, then the `trace_requirement` action. The Audit Prep prompt also names `trace_requirement`, so this doesn't prove the skill caused the call. The agent profile page opens on home.atlassian.com, which the browser pane blocks, so the profile's skill list was not seen.
+- **Coverage matches the history.** The Provenance page shows 90% (9 of 10). The PROV `provenance-history` property has 10 changes; only PR-120 is unknown (commit author missing). A fresh demo has the 5 sample changes with PR-120 unknown, so 80% as the README says (worked out from `src/lib/sample.js`, not seen on a fresh site).
 - **Labels on old webhook PRs are stale.** PR 2 and PR 3 are still labelled by commit 8280838, which is PR 1's commit. They were stored before #42; the fix applies to new events only.
 - **Dev-only test data:** demo-ws/pump-firmware PR 7 and PR 8 are signed curl tests from 12 Nov. A judge's install never has them.
-- **Found, not fixed (#48):** Rovo makes up Bitbucket links for sample changes (PR-112, PR-101) that have no url, copying the pattern of the real PRs. 2 of 3 runs. The skill now has the same "never build or guess a URL" rule as the prompt, and both say to cite unlinked IDs as inline code. The run after that change still made up links, so the rule is kept but not proven.
-- Rovo's debug view shows the action output twice (as is, and under `body`). That is Rovo's display; our action returns it once.
+- **Found, not fixed (#48):** Rovo makes up Bitbucket links for sample changes (PR-112, PR-101) that have no url, copying the pattern of the real PRs.
+  - Run 1 (skill said "link rows that have a url"): made-up links.
+  - Run 2 (2.51.0, skill given the prompt's "never build or guess a URL" rule): no made-up links, but the IDs showed as "Unsupported content" chips (inline cards with no url).
+  - Run 3 (2.52.0, both say to cite unlinked IDs as inline code): made-up links again.
+  - The rule is kept so the prompt and the skill agree, but it is not shown to work. One run per version proves nothing either way.
+- Rovo's debug view shows the action output twice (as is, and under `body`). `viaTool` in `src/index.js` returns it once, so this is Rovo's display.
