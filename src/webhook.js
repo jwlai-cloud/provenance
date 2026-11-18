@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { asUser, route, jira } from './atlassian.js';
 import { loadProject, saveHistory, syncGaps } from './data.js';
 import { startForChange } from './agent/run.js';
+import { DIFF_EVENT, diffDelivery, parseUnifiedDiff, diffKey } from './lib/diff.js';
 import {
   verifyDelivery, header, sha, isRepoName, claimedRepo, pushedCommits, isPullRequestEvent, slimPullRequestPayload, consistent,
   pullRequestChange, slimCommit, mergeWebhookChange, projectsOf, fitHistory, commitsForPullRequest,
@@ -42,6 +43,9 @@ export async function onBitbucket(request) {
     // Field names only, so the first real delivery confirms the payload fields we rely on.
     console.log(`bitbucket ${eventKey} fields=${Object.keys(payload).join(',')} pr=${Object.keys(payload.pullrequest ?? {}).join(',')}`);
 
+    // A Pipelines step's diff of a pull request (#21): signed with the same repository secret.
+    if (eventKey === DIFF_EVENT) return reply(await storeDiff(repo, request.body, payload));
+
     const isPush = eventKey === 'repo:push';
     if (!isPush && !(isPullRequestEvent(eventKey) && consistent(eventKey, payload))) return reply('ignored');
     // A signed delivery replayed later is dropped: the same body is handled once.
@@ -58,6 +62,20 @@ export async function onBitbucket(request) {
     console.error(`bitbucket webhook failed: ${e.message}`);
     return reply('error');
   }
+}
+
+// Stored straight away: parsing is quick, and a diff can be bigger than a queue message allows.
+async function storeDiff(repo, body, payload) {
+  const d = diffDelivery(payload);
+  if (!d || d.repo !== repo || !(await kvs.get(repoKey(repo)))) return 'ignored'; // only connected repos
+  const seen = `bbd:${sha(`${DIFF_EVENT}\n${body}`)}`;
+  if (await kvs.get(seen)) return 'ignored';
+  await kvs.set(seen, 1);
+  const changeId = `${repo}-PR-${d.prId}`;
+  const files = parseUnifiedDiff(d.diff);
+  await kvs.set(diffKey(changeId), { files, commit: d.commit, at: new Date().toISOString() });
+  console.log(`bitbucket diff ${changeId}: ${files.length} files, ${files.reduce((n, f) => n + f.lines.length, 0)} lines`);
+  return 'queued';
 }
 
 // ---------- Queue jobs ----------

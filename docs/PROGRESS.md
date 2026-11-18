@@ -173,3 +173,8 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - Sample diffs are added for PR-112 (the blocked-tube check) and PR-118. Load demo data adds them to sample changes saved earlier.
 - Replay scenario 11 (hand-written recording) runs the whole path: the diff is read, the call is accepted, the verdict is recorded, and the answer cites the diff lines.
 - Not done: diffs for real Bitbucket PRs. Webhooks carry no diff and the app can't call the Bitbucket API (ADR 0006). The source is open with the coordinator. Until then, real PRs get "unclear". Not run live (no paid runs), so the panel line hasn't been seen on the site.
+
+## 2026-11-18 — pull request diffs from a Pipelines step (#21)
+- Decision (ADR 0006 addendum): sample diffs are the judge path; a Bitbucket Pipelines step is the real-repo source; a second app is rejected.
+- `docs/bitbucket-pipelines.yml` posts each pull request's `git diff`, signed with the repository's secret from a secured variable. The web trigger checks the signature as for webhooks, accepts only connected repositories, handles a body once, parses the diff (`src/lib/diff.js`, tested) and stores the first 300 lines in Forge storage. `get_diff` reads it for Bitbucket changes.
+- Checked: the dev web trigger (2.68.0) answers 401 to an unsigned diff post. Locally, a body made by the step's `jq` and `openssl` commands verifies with the app's signature check (after Forge strips the trailing newline) and parses. Not checked: a real Pipelines run. Pushing the file and adding the secured variables is the user's step.

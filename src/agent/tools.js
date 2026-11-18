@@ -204,7 +204,7 @@ export function makeTools(deps) {
 
   // #21: does the change touch the safety function? The diff is read here; the call is the model's,
   // recorded with the lines that show it. It is advice for the reviewer: the three-condition rule and the
-  // gaps don't change. Real Bitbucket changes have no stored diff yet (ADR 0006), so they say so.
+  // gaps don't change. Bitbucket changes have a diff only when the repository's Pipelines step posted it.
   // ponytail: the first 20 lines only (paths cut to 60 characters, text to 100), so the result stays under
   // the runtime's 8,000-character cut.
   // Show the lines around the risk control first when diffs get real (needs a source first).
@@ -214,7 +214,9 @@ export function makeTools(deps) {
     const { history } = await deps.loadProject(projectOf(projectKey, null, ctx));
     const c = history.changes.find((x) => x.id === id);
     if (!c) throw new Error(`No change ${changeId} in the project history.`);
-    const all = (c.diff ?? []).flatMap((f) => {
+    // Sample changes carry their diff; Bitbucket ones get it from a Pipelines step, if one posted it.
+    const diff = c.diff ?? (c.origin === 'bitbucket' ? await deps.storedDiff?.(c.id) : null) ?? [];
+    const all = diff.flatMap((f) => {
       const path = trim(f.path, 60);
       return (f.lines ?? []).map(([kind, n, text]) => ({ id: `${id}:${path}:${kind}${n}`, path, kind, n, text: trim(text, 100) }));
     });
@@ -228,7 +230,7 @@ export function makeTools(deps) {
     schema: obj({ changeId: changeArg('Change ID, e.g. PR-112'), projectKey: projectArg('Jira project key; defaults to PROV') }, ['changeId']),
     async run({ changeId, projectKey }, ctx) {
       const { id, shown, truncated, hasDiff } = await diffOf(changeId, projectKey, ctx);
-      if (!hasDiff) return { changeId: id, cite: ctx.cite(id), available: false, note: 'No diff is stored for this change: Bitbucket diffs are not read yet. A safety call can only be "unclear".' };
+      if (!hasDiff) return { changeId: id, cite: ctx.cite(id), available: false, note: 'No diff is stored for this change (for a Bitbucket pull request, the repository has no Provenance Pipelines step, or it has not run yet). A safety call can only be "unclear".' };
       const paths = [...new Set(shown.map((l) => l.path))];
       return {
         changeId: id,

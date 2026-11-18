@@ -1,0 +1,33 @@
+# Optional: lets Provenance read the diff of each pull request (issue #21, ADR 0006).
+# Copy this into bitbucket-pipelines.yml at the root of the repository you connected to Provenance.
+# If the repository already has a pipelines file, add the step under its pull-requests section.
+#
+# It needs two repository variables (Repository settings -> Repository variables), both "Secured":
+#   PROVENANCE_URL     the web trigger URL shown by "Connect repository" on the Provenance page
+#   PROVENANCE_SECRET  the secret shown there (the same one as the webhook)
+# The secret never goes in this file or in a commit.
+#
+# The step signs the body with HMAC-SHA256, like Bitbucket's own webhooks. Provenance refuses anything
+# that isn't signed with the repository's secret, and keeps the first 300 changed lines.
+image: alpine:3.20
+
+pipelines:
+  pull-requests:
+    '**':
+      - step:
+          name: Send the pull request diff to Provenance
+          clone:
+            depth: full # the diff needs the merge base with the destination branch
+          script:
+            - apk add --no-cache git curl openssl jq
+            - test -n "$PROVENANCE_URL" && test -n "$PROVENANCE_SECRET" || { echo "Set PROVENANCE_URL and PROVENANCE_SECRET as secured repository variables"; exit 1; }
+            - git fetch origin "$BITBUCKET_PR_DESTINATION_BRANCH"
+            - git diff --unified=3 "origin/$BITBUCKET_PR_DESTINATION_BRANCH...HEAD" | head -c 200000 > diff.txt
+            - >-
+              jq -n --rawfile diff diff.txt --arg repo "$BITBUCKET_REPO_FULL_NAME" --argjson pr "$BITBUCKET_PR_ID" --arg commit "$BITBUCKET_COMMIT"
+              '{repository: {full_name: $repo}, pullrequest: {id: $pr}, commit: $commit, diff: $diff}' > body.json
+            - SIGNATURE=$(openssl dgst -sha256 -hmac "$PROVENANCE_SECRET" -hex < body.json | awk '{print $NF}')
+            - >-
+              curl -fsS -X POST "$PROVENANCE_URL"
+              -H "Content-Type: application/json" -H "X-Event-Key: provenance:diff" -H "X-Hub-Signature: sha256=$SIGNATURE"
+              --data-binary @body.json

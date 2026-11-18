@@ -75,3 +75,12 @@ Found along the way: `forge webtrigger create` has a `--readSecretKey` option fo
 ## Still needed from the user
 
 - A Bitbucket workspace and a test repository where we can add a webhook.
+
+## Addendum, 2026-11-18: where diffs come from (#21)
+
+The Evidence agent's "does this diff touch the safety function?" call needs the diff. Webhooks carry no diff or file list, and this app can't call the Bitbucket API (above).
+
+Decided by the coordinator:
+- **(c) Sample diffs in the demo data** are the judge path. A judge's site has no pipeline.
+- **(a) A Bitbucket Pipelines step** is the source for real repositories. On each pull request it posts `git diff` against the destination branch to the same web trigger, signed with the repository's existing secret (HMAC-SHA256, `X-Hub-Signature`, event key `provenance:diff`). The secret comes from a secured repository variable, never from the file. Only connected repositories are accepted, the same body is handled once, and the first 300 changed lines are kept in Forge storage (not in the Jira property). Example: `docs/bitbucket-pipelines.yml`.
+- **(b) A second Forge app on the workspace** is rejected: it doubles the install and the review surface.
