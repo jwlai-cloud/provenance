@@ -75,3 +75,6 @@ export async function startRunsForChange({ traces, changeId, claim, release, sta
   }
   return out;
 }
+
+// Every queue push failed at start (queued: false) and the run hasn't started yet: agent.sweep() pushes it later.
+export const waitingForQueue = (last, run) => last?.queued === false && run?.status === 'queued';

@@ -59,7 +59,7 @@ const Evidence = ({ gaps, view, busy, onStart, onDecide }) => {
           ))}
         </Inline>
       )}
-      {view?.waitingForQueue && <Text>Waiting for the queue. The run starts on its own within about 10 minutes.</Text>}
+      {view?.waitingForQueue && <Text>Waiting for the queue. The run starts on its own, usually within about 11 minutes.</Text>}
       {view ? (
         <AgentTimeline view={view} busy={busy} onApprove={(callId) => onDecide(view.runId, callId, true)} onReject={(callId) => onDecide(view.runId, callId, false)} />
       ) : (

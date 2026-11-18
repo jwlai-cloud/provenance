@@ -113,11 +113,12 @@
   - PR 3 got no run: PR 2's run was still waiting for approval (one active run per requirement), and PR 3's dedupe claim was taken anyway, so it will not start later. The claim should be released when no run starts.
   - The model first passed the repo name as projectKey to get_change. The schema refused it and the model retried, costing one step.
 
-## 2026-11-18 — agent runtime synced to hub b5dbacc
-- `vendor/agent` synced (hub PRs 35 and 36).
+## 2026-11-18 — agent runtime synced to hub 74806f4
+- `vendor/agent` synced (hub PRs 35, 36 and 38).
 - **Sweep:** a five-minute `agent-sweep` scheduled trigger calls `agent.sweep()`, which pushes runs again whose queue push or step job was lost. This matters most for runs a webhook starts. Webhook starts now retry the first push after 2, 5 and 15 s (a queue job has 300 s).
-- **Waiting for the queue:** if every push failed, the panel says "Waiting for the queue" until the sweep pushes the run.
-- **Live evals queue and poll:** the static trigger queues a scenario, a 300 s consumer runs it, and `scripts/live-evals.sh` polls. Results are in KVS under `evals:status:<n>`. The app keeps its own checks (proposals, verdict, no "gap closed" claims), so it uses its own copy of the hub's handlers (`src/agent/evals/liveApp.js`), with tests.
-- Function keys can't repeat a module key, so the functions are `live-evals-trigger` and `agent-sweep-run`. The hub README example uses the same key for both and fails `forge lint`.
-- Checked on dev (2.55.0): the Provenance page and the PROV-4 panel load; no errors in the logs since the deploy.
-- Not checked: that the sweep trigger fired (it logs only when it pushes a run), and a live eval run (paid; the sprint-end eval on 25 Nov uses it). The `live-evals` module key is unchanged, so its URL should be too (not checked: the URL lookup needs an interactive prompt).
+- **Waiting for the queue:** if every push failed, the panel says "Waiting for the queue" until the run starts.
+- **Live evals queue and poll:** the static trigger queues a scenario, a 300 s consumer runs it, and the hub's `scripts/live-evals.sh` polls. Results are in KVS under `evals:status:<n>`. The hub's `liveEvalHandlers` now takes a `checks` option; `liveChecks` passes this app's checks (proposals, verdict, no "gap closed" claims), so live checks are as strict as before. A test runs the live path on a recording and shows an app check failing a scenario the shared checks pass.
+- Function keys can't repeat a module key (`forge lint`: "found duplicate module key"), so the functions are `live-evals-trigger` and `agent-sweep-run`. The hub README example uses the same key for both.
+- The hub's trigger compares the eval token with `!==`; the old app trigger compared hashes in constant time. Reported to the hub.
+- Checked on dev (2.56.0): no lint issues; the Provenance page and the PROV-4 panel load (on 2.55.0); no errors in the logs.
+- Not checked: that the sweep trigger fired (it logs only when it pushes a run), and a paid live eval (the sprint-end eval on 25 Nov uses it). The `live-evals` module key is unchanged, so its URL should be too (not checked: the URL lookup needs an interactive prompt).

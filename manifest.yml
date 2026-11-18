@@ -223,6 +223,7 @@ modules:
       timeoutSeconds: 300
     - key: agent-sweep-run
       handler: index.agentSweep
+      timeoutSeconds: 300
     - key: validate-verified
       handler: index.validateVerified
     - key: action-trace

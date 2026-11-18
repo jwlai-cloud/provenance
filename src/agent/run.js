@@ -9,7 +9,7 @@ import api from '@forge/api';
 import { createAgent, timelineRows } from '@codegeist/agent';
 import { asUser, route, jira } from '../atlassian.js';
 import { deps } from './deps.js';
-import { evidenceAgentConfig, goalFor, startRunsForChange } from './evidence.js';
+import { evidenceAgentConfig, goalFor, startRunsForChange, waitingForQueue } from './evidence.js';
 
 // QA/RA approval = may administer the run's Jira project (or Jira). Called from resolvers, as that user.
 async function canApprove({ run }) {
@@ -102,6 +102,5 @@ export async function evidenceView(requirementKey) {
   const last = await kvs.get(lastKey(requirementKey));
   if (!last) return null;
   const run = await agent.get(last.runId);
-  const waitingForQueue = last.queued === false && run?.status === 'queued';
-  return { runId: last.runId, changeId: last.changeId, waitingForQueue, ...timelineRows(run, await agent.trace(last.runId)), answer: run?.answer ?? null };
+  return { runId: last.runId, changeId: last.changeId, waitingForQueue: waitingForQueue(last, run), ...timelineRows(run, await agent.trace(last.runId)), answer: run?.answer ?? null };
 }
