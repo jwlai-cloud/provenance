@@ -162,4 +162,5 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 ## 2026-11-19 — the Evidence agent always records a verdict (#54)
 - The app wraps the model call (`src/agent/verdict.js`). If the model gives a final answer in a run that never called `record_verdict`, the same step asks once more for the verdict. The runtime then runs `record_verdict`, which checks the value against the rules, and the model answers again. The shared runtime has no hook to refuse a final answer, so this sits in the app's model call. It is used by the app's runs and by the live evals.
 - Test: scenario 7's recording with the verdict turn removed, as seen in the Sprint 2 live eval. With the wrapper it records the verdict and passes the app checks; without it, it fails them as it did live.
-- Not checked live: no paid run (the Sprint 3 eval will). The extra call isn't counted against the daily cap; it happens at most once per run.
+- The ask goes into the system message (no extra user turn). Only a recorded verdict counts: a refused one is asked for again. A reply to the ask is used only if it calls `record_verdict`, and there is no ask after two attempts, so a run gets at most two extra model calls. A failed ask keeps the first answer.
+- Not checked live: no paid run (the Sprint 3 eval will). The extra calls aren't counted against the daily cap.
