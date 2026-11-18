@@ -112,3 +112,12 @@
   - Attribution looks wrong for webhook PRs: PR 2 and PR 3 show their label set by commit 8280838, which is PR 1's commit. The branch commit lookup (a storage query by key prefix) probably returns commits from other branches. Needs a check of Forge storage key-prefix queries and a test.
   - PR 3 got no run: PR 2's run was still waiting for approval (one active run per requirement), and PR 3's dedupe claim was taken anyway, so it will not start later. The claim should be released when no run starts.
   - The model first passed the repo name as projectKey to get_change. The schema refused it and the model retried, costing one step.
+
+## 2026-11-18 — rovo:skill and attribution coverage on the site (#7)
+No Forge LLM calls. Rovo Chat answered three "Trace requirement PROV-1" questions with Audit Prep.
+- **Skill works.** Rovo's debug view shows "Read Skills for agents" activating `trace-regulated-changes`, then the `trace_requirement` action, in that order. The agent profile page opens on home.atlassian.com, which the browser pane blocks, so the profile's skill list was not seen.
+- **Coverage matches the history.** The Provenance page shows 90% (9 of 10). The PROV `provenance-history` property has 10 changes; only PR-120 is unknown (commit author missing). A fresh demo has 5 changes and shows 80%, as the README says.
+- **Labels on old webhook PRs are stale.** PR 2 and PR 3 are still labelled by commit 8280838, which is PR 1's commit. They were stored before #42; the fix applies to new events only.
+- **Dev-only test data:** demo-ws/pump-firmware PR 7 and PR 8 are signed curl tests from 12 Nov. A judge's install never has them.
+- **Found, not fixed (#48):** Rovo makes up Bitbucket links for sample changes (PR-112, PR-101) that have no url, copying the pattern of the real PRs. 2 of 3 runs. The skill now has the same "never build or guess a URL" rule as the prompt, and both say to cite unlinked IDs as inline code. The run after that change still made up links, so the rule is kept but not proven.
+- Rovo's debug view shows the action output twice (as is, and under `body`). That is Rovo's display; our action returns it once.
