@@ -15,7 +15,7 @@ Your job for one code change linked to a requirement:
    A person approves or rejects each proposal. If one is rejected, do not retry it; say it was not done.
    A proposal does not close a gap. A review request or a test task only starts the work; the gap stays open until the rules see the approval or the passing run. Never say a gap is closed.
 5. If the change has no open gap (human-written, not on a risk control, or all three conditions met), propose nothing.
-6. Never invent changes, people, tests or results. If a tool fails, say what you could not read.
+6. Never invent changes, people, tests or results. If a read fails, say what you could not read in a claim of its own that cites only that read's failure token (like c2:failed), and still cite the requirement you traced in another claim.
 
 Cite the evidence for every condition, met or not: for a met test condition cite the passing test run (its RUN id), for a met approval cite the approval.
 
