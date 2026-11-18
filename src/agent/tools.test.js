@@ -18,7 +18,7 @@ const ctx = (callId = 'c1') => {
 
 test('every tool follows the contract', () => {
   const tools = Object.values(makeTools(fakeDeps()));
-  assert.equal(tools.length, 8);
+  assert.equal(tools.length, 10);
   for (const t of tools) {
     assert.match(t.name, /^[a-z][a-z0-9_]{0,63}$/);
     assert.ok(['read', 'write', 'irreversible'].includes(t.effect));
@@ -166,4 +166,30 @@ test('the runtime checks argument patterns before a tool runs', async () => {
   assert.equal(checkArgs(tool('get_change'), { changeId: 'PR-112', extra: 1 }).ok, false);
   assert.equal(checkArgs(tool('find_changes'), { label: 'AI', release: 'Release 2.4' }).ok, true);
   assert.equal(checkArgs(tool('get_change'), { changeId: 'one-atlas-vzzq/pump-firmware-PR-1' }).ok, true);
+});
+
+test('get_diff: cited lines for a change with a diff, and "not available" without one (#21)', async () => {
+  const tools = makeTools(fakeDeps());
+  const c = ctx();
+  const r = await tools.get_diff.run({ changeId: 'PR-112' }, c);
+  assert.equal(r.available, true);
+  const line = r.files[0].lines.find((l) => l.kind === '+');
+  assert.equal(line.id, 'PR-112:firmware/occlusion.c:+39');
+  assert.equal(line.cite, 'c1:PR-112:firmware/occlusion.c:+39');
+  const none = await tools.get_diff.run({ changeId: 'PR-101' }, ctx());
+  assert.equal(none.available, false);
+  await assert.rejects(tools.get_diff.run({ changeId: 'PR-999' }, ctx()), /No change PR-999/);
+});
+
+test('record_safety_call: checks the lines, the risk control and the run', async () => {
+  const tools = makeTools(fakeDeps());
+  const run = { ...ctx(), input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' } };
+  const ok = await tools.record_safety_call.run({ changeId: 'PR-112', riskControl: 'PROV-2', touches: 'yes', lineIds: ['PR-112:firmware/occlusion.c:+39'], reason: 'Changes the occlusion test.' }, run);
+  assert.equal(ok.recorded, true);
+  const call = (args) => tools.record_safety_call.run({ changeId: 'PR-112', riskControl: 'PROV-2', touches: 'yes', lineIds: ['PR-112:firmware/occlusion.c:+39'], reason: 'r', ...args }, run);
+  await assert.rejects(call({ lineIds: ['PR-112:firmware/occlusion.c:+99'] }), /Not lines of PR-112/);
+  await assert.rejects(call({ lineIds: [] }), /Give the diff lines/);
+  await assert.rejects(call({ riskControl: 'PROV-5' }), /not linked to PROV-5/);
+  await assert.rejects(call({ changeId: 'PR-118', lineIds: [] }), /This run is about PR-112/);
+  await assert.rejects(tools.record_safety_call.run({ changeId: 'PR-101', riskControl: 'PROV-2', touches: 'no', lineIds: [], reason: 'r' }, ctx()), /no stored diff/);
 });

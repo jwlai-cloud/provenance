@@ -164,3 +164,11 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - Test: scenario 7's recording with the verdict turn removed, as seen in the Sprint 2 live eval. With the wrapper it records the verdict and passes the app checks; without it, it fails them as it did live.
 - The ask goes into the system message (no extra user turn). Only a recorded verdict counts: a refused one is asked for again. A reply to the ask is used only if it calls `record_verdict`, and there is no ask after two attempts, so a run gets at most two extra model calls. A failed ask keeps the first answer.
 - Not checked live: no paid run (the Sprint 3 eval will). The extra calls aren't counted against the daily cap.
+
+## 2026-11-18 — does the diff touch the safety function? Agent side (#21)
+- Two new Evidence agent tools. `get_diff` returns a change's diff with a citable ID per line. `record_safety_call` records yes, no or unclear per risk control, with the diff lines that show it and a reason. The tool refuses lines that aren't in the diff, a risk control the change isn't linked to, another change than the run's, and yes or no without a diff.
+- The prompt asks for one safety call per linked risk control. It is advice for the reviewer: the three-condition rule, the gaps and the verdict don't change.
+- The panel shows each accepted safety call: yes, no or unclear, the reason and the lines.
+- Sample diffs are added for PR-112 (the blocked-tube check) and PR-118. Load demo data adds them to sample changes saved earlier.
+- Replay scenario 11 (hand-written recording) runs the whole path: the diff is read, the call is accepted, the verdict is recorded, and the answer cites the diff lines.
+- Not done: diffs for real Bitbucket PRs. Webhooks carry no diff and the app can't call the Bitbucket API (ADR 0006). The source is open with the coordinator. Until then, real PRs get "unclear". Not run live (no paid runs), so the panel line hasn't been seen on the site.

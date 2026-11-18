@@ -167,3 +167,21 @@ test('sample changes carry no URL, and a re-run removes old sample links', async
   assert.equal(pr112.approvals.length, 2);
   assert.equal(history.changes.find((c) => c.origin).url, 'https://x');
 });
+
+test('mergeDemoHistory gives saved sample changes the sample diff, keeps their approvals, and leaves Bitbucket changes alone (#21)', async () => {
+  const { mergeDemoHistory } = await import('./sample.js');
+  const fresh = { keyOf: {}, changes: [{ id: 'PR-112', diff: [{ path: 'a.c', lines: [['+', 1, 'x']] }] }], testRuns: [], agentSessions: [] };
+  const existing = {
+    keyOf: {},
+    changes: [
+      { id: 'PR-112', title: 'kept', approvals: [{ name: 'Dana' }] },
+      { id: 'ws/repo-PR-112', origin: 'bitbucket', title: 'real' },
+    ],
+    testRuns: [],
+  };
+  const { history } = mergeDemoHistory(existing, fresh);
+  const sample = history.changes.find((c) => c.id === 'PR-112');
+  assert.deepEqual(sample.diff, fresh.changes[0].diff);
+  assert.deepEqual(sample.approvals, [{ name: 'Dana' }]);
+  assert.equal('diff' in history.changes.find((c) => c.origin === 'bitbucket'), false);
+});

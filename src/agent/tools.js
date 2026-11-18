@@ -202,6 +202,64 @@ export function makeTools(deps) {
     },
   };
 
+  // #21: does the change touch the safety function? The diff is read here; the call is the model's,
+  // recorded with the lines that show it. It is advice for the reviewer: the three-condition rule and the
+  // gaps don't change. Real Bitbucket changes have no stored diff yet (ADR 0006), so they say so.
+  const diffOf = async (changeId, projectKey, ctx) => {
+    const id = changeIdOf(changeId);
+    const { history } = await deps.loadProject(projectOf(projectKey, null, ctx));
+    const c = history.changes.find((x) => x.id === id);
+    if (!c) throw new Error(`No change ${changeId} in the project history.`);
+    const files = (c.diff ?? []).map((f) => ({
+      path: String(f.path),
+      lines: (f.lines ?? []).map(([kind, n, text]) => ({ id: `${id}:${f.path}:${kind}${n}`, kind, n, text: trim(text, 200) })),
+    }));
+    return { id, change: c, files };
+  };
+
+  const get_diff = {
+    name: 'get_diff',
+    description: "Read a change's diff: each file with its changed lines ('+' added, '-' removed, '=' unchanged context). Each line has an ID to cite. Says so when no diff is stored for the change.",
+    effect: 'read',
+    schema: obj({ changeId: changeArg('Change ID, e.g. PR-112'), projectKey: projectArg('Jira project key; defaults to PROV') }, ['changeId']),
+    async run({ changeId, projectKey }, ctx) {
+      const { id, files } = await diffOf(changeId, projectKey, ctx);
+      if (!files.length) return { changeId: id, cite: ctx.cite(id), available: false, note: 'No diff is stored for this change: Bitbucket diffs are not read yet. A safety call can only be "unclear".' };
+      const { items, truncated } = cap(files.flatMap((f) => f.lines.map((l) => ({ ...l, path: f.path }))), 200);
+      const byFile = (path) => items.filter((l) => l.path === path).map(({ path: _p, ...l }) => ({ ...l, cite: ctx.cite(l.id) }));
+      return { changeId: id, cite: ctx.cite(id), available: true, files: files.map((f) => ({ path: f.path, lines: byFile(f.path) })).filter((f) => f.lines.length), linesTruncated: truncated };
+    },
+  };
+
+  const record_safety_call = {
+    name: 'record_safety_call',
+    description:
+      "Record, once per risk control, whether the change's diff touches that risk control's safety function: yes, no, or unclear (no diff, or it can't be told). Give the IDs of the diff lines that show it (at least one for yes or no) and a short reason. Advice for the reviewer: it does not change the gaps or the verdict.",
+    effect: 'read',
+    schema: obj(
+      {
+        changeId: changeArg('Change ID'),
+        riskControl: keyArg('Risk control work item key, as in the trace'),
+        touches: { type: 'string', enum: ['yes', 'no', 'unclear'], description: 'Does the diff touch the safety function?' },
+        lineIds: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 300 }, description: 'IDs of the diff lines that show it' },
+        reason: { type: 'string', maxLength: 400, description: 'One sentence: why' },
+      },
+      ['changeId', 'riskControl', 'touches', 'lineIds', 'reason'],
+    ),
+    async run({ changeId, riskControl, touches, lineIds, reason }, ctx) {
+      const { id, change, files } = await diffOf(changeId, null, ctx);
+      if (ctx?.input?.changeId && id !== ctx.input.changeId) throw new Error(`This run is about ${ctx.input.changeId}, not ${id}.`);
+      const rc = inScope(riskControl, ctx);
+      if (!(change.issueKeys ?? []).map(up).includes(rc)) throw new Error(`${id} is not linked to ${rc}.`);
+      const known = new Set(files.flatMap((f) => f.lines.map((l) => l.id)));
+      const unknown = lineIds.filter((l) => !known.has(l));
+      if (unknown.length) throw new Error(`Not lines of ${id}'s diff: ${unknown.join(', ')}. Use IDs from get_diff.`);
+      if (!files.length && touches !== 'unclear') throw new Error(`${id} has no stored diff, so the call can only be unclear.`);
+      if (touches !== 'unclear' && !lineIds.length) throw new Error('Give the diff lines that show it.');
+      return { changeId: id, riskControl: rc, touches, lineIds, reason, recorded: true, cite: ctx.cite(`${id}:safety:${rc}`) };
+    },
+  };
+
   const latest_test_runs = {
     name: 'latest_test_runs',
     description: 'List the recorded runs of a Test work item, newest first, with result and time.',
@@ -309,5 +367,5 @@ export function makeTools(deps) {
     },
   };
 
-  return { trace_requirement, explain_gap, find_changes, get_change, latest_test_runs, request_qualified_review, create_test_task, record_verdict };
+  return { trace_requirement, explain_gap, find_changes, get_change, get_diff, latest_test_runs, request_qualified_review, create_test_task, record_safety_call, record_verdict };
 }
