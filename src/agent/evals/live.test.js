@@ -38,3 +38,15 @@ test('an app check fails a live scenario the shared checks would pass', async ()
   assert.equal(status.state, 'fail');
   assert.match(status.failures.join(), /verdict/);
 });
+
+test('live.js passes liveChecks to the hub handlers', async () => {
+  // live.js imports Forge packages, so it can't be loaded here: check its source instead.
+  const { readFileSync } = await import('node:fs');
+  assert.match(readFileSync(new URL('./live.js', import.meta.url), 'utf8'), /checks:\s*liveChecks\b/);
+});
+
+test('liveChecks gives each run its own write log', () => {
+  const a = liveChecks(scenarios[0]);
+  const b = liveChecks(scenarios[0]);
+  assert.notEqual(a.scenario.fixtures, b.scenario.fixtures);
+});
