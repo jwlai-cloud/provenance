@@ -149,3 +149,12 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - The hub's trigger compares the eval token with `!==`; the old app trigger compared hashes in constant time. Reported to the hub.
 - Checked on dev (2.57.0, with main merged in): no lint issues; the Provenance page and the PROV-4 panel load; no errors in the logs.
 - Not checked: that the sweep trigger fired (it logs only when it pushes a run), and a paid live eval (the sprint-end eval on 25 Nov uses it). The `live-evals` module key is unchanged, so its URL should be too (not checked: the URL lookup needs an interactive prompt).
+
+## 2026-11-18 — Sprint 2 live eval (score of record)
+- **8 of 10 passed, 0 not run.** One run on main 1ef0081 (runtime d1afb41), dev 2.62.0, through the hub's `scripts/live-evals.sh`. No re-run.
+- **Cost: $0.648** for 10 scenarios ($0.045 to $0.099 each), summed from each scenario's stored `costUsd`. The shared handler doesn't log cost, so `live.js` now logs it after each scenario (this PR).
+- Failures:
+  - Scenario 7 (only the test gap open): right proposal and summary, but no `record_verdict` call (#54).
+  - Scenario 10 (change not in the history): every claim dropped for citing unknown IDs, so PROV-1 was never cited. A failed read gives no citation token (#55).
+- Before the run: the Provenance page loaded on 2.61.0 and the logs had no errors (the check the site maintenance blocked earlier).
+- A new EVAL_TOKEN was set for this run; it is not in the repo or in messages.
