@@ -117,6 +117,7 @@
 No model calls: the dev site ran with the new Forge variable `LLM_DAILY_CAP` set to 0 (version 2.53.0).
 - **Record, daily cap reached:** Generate record for release 2.2 made the page with the code-built summary. The page said "2 summary sentence(s) kept, 0 dropped ... (fallback)". The log said `narrative 2.2: 2 kept, 0 dropped (fallback: daily cap reached)`.
 - **Evidence agent, daily cap reached:** "Ask the Evidence agent about demo-ws/pump-firmware-PR-7" on PROV-4 stopped at once with "daily cap of 0 model calls reached", 0 tokens, $0.0000.
-- **Timeout: not checked on the site.** It needs a model call that starts and runs out of time, which costs money. The timeout uses the same fallback as the cap. The shared wrapper's unit test covers it ("non-JSON output, thrown errors and timeouts fall back").
+- **Timeout: not checked on the site.** It needs a model call that starts and runs out of time, which costs money. For the record, the timeout uses the same fallback as the cap, and the shared wrapper's unit test covers it ("non-JSON output, thrown errors and timeouts fall back"). For the Evidence agent, a timeout is handled by the shared agent runtime and was not checked here.
+- Release 2.2 had no cached summary. At cap 0 a cached summary would still be shown, since the cache is read before the cap.
 - **Found, not fixed:** the stopped run also shows a "Not grounded: no citations were checked" badge. A run that never called the model has no answer to ground, so the badge is misleading. It comes from the shared agent timeline (hub), not this app.
-- After the check, the variable was removed and main deployed again (cap back to 50).
+- After the check, the variable was removed and main deployed again as 2.54.0 (cap back to 50; `forge variables list` shows no LLM_DAILY_CAP).
