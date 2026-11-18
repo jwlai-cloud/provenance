@@ -44,7 +44,7 @@ export async function onBitbucket(request) {
     console.log(`bitbucket ${eventKey} fields=${Object.keys(payload).join(',')} pr=${Object.keys(payload.pullrequest ?? {}).join(',')}`);
 
     // A Pipelines step's diff of a pull request (#21): signed with the same repository secret.
-    if (eventKey === DIFF_EVENT) return reply(await storeDiff(repo, request.body, payload));
+    if (eventKey === DIFF_EVENT) return reply(await storeDiff(repo, payload));
 
     const isPush = eventKey === 'repo:push';
     if (!isPush && !(isPullRequestEvent(eventKey) && consistent(eventKey, payload))) return reply('ignored');
@@ -65,16 +65,16 @@ export async function onBitbucket(request) {
 }
 
 // Stored straight away: parsing is quick, and a diff can be bigger than a queue message allows.
-async function storeDiff(repo, body, payload) {
+// No replay drop: writing the same diff again changes nothing, and a reverted PR posts an identical body.
+// An older diff is never trusted blindly: get_diff compares its commit with the PR's latest one.
+async function storeDiff(repo, payload) {
   const d = diffDelivery(payload);
-  if (!d || d.repo !== repo || !(await kvs.get(repoKey(repo)))) return 'ignored'; // only connected repos
-  const seen = `bbd:${sha(`${DIFF_EVENT}\n${body}`)}`;
-  if (await kvs.get(seen)) return 'ignored';
-  await kvs.set(seen, 1);
+  if (!d || !(await kvs.get(repoKey(repo)))) return 'ignored'; // only connected repositories
   const changeId = `${repo}-PR-${d.prId}`;
-  const files = parseUnifiedDiff(d.diff);
-  await kvs.set(diffKey(changeId), { files, commit: d.commit, at: new Date().toISOString() });
-  console.log(`bitbucket diff ${changeId}: ${files.length} files, ${files.reduce((n, f) => n + f.lines.length, 0)} lines`);
+  const { files, truncated, paths } = parseUnifiedDiff(d.diff, { cut: d.cut });
+  // ponytail: kept 90 days; a diff can arrive before the pull request event, so it isn't tied to a change.
+  await kvs.set(diffKey(changeId), { files, truncated, paths, commit: d.commit, at: new Date().toISOString() }, { ttl: { value: 90, unit: 'DAYS' } });
+  console.log(`bitbucket diff ${changeId}: ${files.length} files, ${files.reduce((n, f) => n + f.lines.length, 0)} lines${truncated ? ', truncated' : ''}`);
   return 'queued';
 }
 

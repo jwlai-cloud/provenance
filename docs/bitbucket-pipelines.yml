@@ -8,7 +8,9 @@
 # The secret never goes in this file or in a commit.
 #
 # The step signs the body with HMAC-SHA256, like Bitbucket's own webhooks. Provenance refuses anything
-# that isn't signed with the repository's secret, and keeps the first 300 changed lines.
+# that isn't signed with the repository's secret. It keeps up to 300 diff lines (context included) per pull
+# request, and the step sends at most the first 200 KB of the diff; either cut is shown to the agent.
+# Anyone who can run pipelines in the repository can read the secret, so they are trusted, as for the webhook.
 image: alpine:3.20
 
 pipelines:
@@ -19,15 +21,26 @@ pipelines:
           clone:
             depth: full # the diff needs the merge base with the destination branch
           script:
-            - apk add --no-cache git curl openssl jq
-            - test -n "$PROVENANCE_URL" && test -n "$PROVENANCE_SECRET" || { echo "Set PROVENANCE_URL and PROVENANCE_SECRET as secured repository variables"; exit 1; }
-            - git fetch origin "$BITBUCKET_PR_DESTINATION_BRANCH"
-            - git diff --unified=3 "origin/$BITBUCKET_PR_DESTINATION_BRANCH...HEAD" | head -c 200000 > diff.txt
-            - >-
-              jq -n --rawfile diff diff.txt --arg repo "$BITBUCKET_REPO_FULL_NAME" --argjson pr "$BITBUCKET_PR_ID" --arg commit "$BITBUCKET_COMMIT"
-              '{repository: {full_name: $repo}, pullrequest: {id: $pr}, commit: $commit, diff: $diff}' > body.json
-            - SIGNATURE=$(openssl dgst -sha256 -hmac "$PROVENANCE_SECRET" -hex < body.json | awk '{print $NF}')
-            - >-
-              curl -fsS -X POST "$PROVENANCE_URL"
-              -H "Content-Type: application/json" -H "X-Event-Key: provenance:diff" -H "X-Hub-Signature: sha256=$SIGNATURE"
-              --data-binary @body.json
+            # Never fails the pipeline: if anything goes wrong, nothing is sent and the step says why.
+            # The secret is on openssl's command line inside this build container only; Bitbucket masks it in logs.
+            - |
+              send_diff() {
+                apk add --no-cache git curl openssl jq >/dev/null &&
+                git fetch origin "$BITBUCKET_PR_DESTINATION_BRANCH" &&
+                git diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ --unified=3 "origin/$BITBUCKET_PR_DESTINATION_BRANCH...HEAD" > full.diff &&
+                head -c 200000 full.diff > diff.txt &&
+                CUT=$([ "$(wc -c < full.diff)" -gt 200000 ] && echo true || echo false) &&
+                jq -cj -n --rawfile diff diff.txt --arg repo "$BITBUCKET_REPO_FULL_NAME" --argjson pr "$BITBUCKET_PR_ID" \
+                  --arg commit "$BITBUCKET_COMMIT" --argjson cut "$CUT" \
+                  '{repository: {full_name: $repo}, pullrequest: {id: $pr}, commit: $commit, cut: $cut, diff: $diff}' > body.json &&
+                SIGNATURE=$(openssl dgst -sha256 -hmac "$PROVENANCE_SECRET" -hex < body.json | awk '{print $NF}') &&
+                curl -fsS -X POST "$PROVENANCE_URL" -H "Content-Type: application/json" -H "X-Event-Key: provenance:diff" \
+                  -H "X-Hub-Signature: sha256=$SIGNATURE" --data-binary @body.json
+              }
+              if [ -z "$PROVENANCE_URL" ] || [ -z "$PROVENANCE_SECRET" ]; then
+                echo "Provenance: PROVENANCE_URL or PROVENANCE_SECRET is not set (pull requests from forks don't get secured variables). Nothing sent."
+              elif send_diff; then
+                echo "Provenance: diff sent."
+              else
+                echo "Provenance: the diff was not sent (see the output above). The pull request is not affected."
+              fi

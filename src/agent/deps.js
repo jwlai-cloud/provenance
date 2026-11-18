@@ -11,8 +11,8 @@ export const deps = {
   labelledChanges,
   getIssue,
   memo: { get: (k) => kvs.get(`tool:${k}`), set: (k, v) => kvs.set(`tool:${k}`, v) },
-  // A Bitbucket pull request's diff, posted by a Pipelines step (#21). null when none came.
-  storedDiff: async (changeId) => (await kvs.get(diffKey(changeId)))?.files ?? null,
+  // A Bitbucket pull request's diff, posted by a Pipelines step (#21): { files, truncated, paths, commit, at } or null.
+  storedDiff: async (changeId) => (await kvs.get(diffKey(changeId))) ?? null,
   async addComment(key, paragraphs) {
     return { id: (await postComment(asApp(), key, paragraphs)).id };
   },
