@@ -51,3 +51,14 @@ test('every resolver in index.js that writes or spends checks the user first', a
   assert.deepEqual(unguarded, []);
   for (const b of blocks.filter((x) => writes.test(x))) assert.ok(b.search(checks) < b.search(writes), `${nameOf(b)}: check before write`);
 });
+
+test('signOff and generateRecord never use config before it is declared (a TDZ error broke sign-off)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  for (const name of ['signOff', 'generateRecord']) {
+    const block = src.split(/\nresolver\.define\(/).find((b) => b.startsWith(`'${name}'`));
+    const declared = block.search(/const config\b/);
+    const firstUse = block.search(/[^.\w]config\./);
+    assert.ok(declared >= 0 && (firstUse < 0 || firstUse > declared), `${name}: config used at ${firstUse}, declared at ${declared}`);
+  }
+});

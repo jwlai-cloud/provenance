@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Text, Stack, Inline, Button, Link, SectionMessage, Spinner, Heading, List, ListItem, Lozenge, Textfield, Label, Em, Strong } from '@forge/react';
 import { invoke } from '@forge/bridge';
+import { signoffLabel } from '../lib/signoffState.js';
 
 const LABEL_LOOK = { 'ai-authored': 'moved', 'ai-assisted': 'new', unknown: 'removed', human: 'success' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -210,7 +211,7 @@ const App = () => {
                     Open record
                   </Link>
                 )}
-                {r && <Text>{!r.signoff ? 'not signed off' : r.changedSinceSignoff ? '⚠️ changed since sign-off' : `signed off by ${r.signoff.by}, unchanged${r.signoff.bodyKept ? '; a copy was kept at sign-off' : ''}`}</Text>}
+                {r && <Text>{signoffLabel(r)}</Text>}
                 <Button isDisabled={!!step} onClick={() => record(rel)}>
                   {r ? 'Regenerate record' : 'Generate record'}
                 </Button>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Text, Stack, Inline, Button, Link, SectionMessage, Spinner, Heading, Lozenge, Em, Strong, List, ListItem } from '@forge/react';
 import { invoke } from '@forge/bridge';
+import { signoffLabel } from '../lib/signoffState.js';
 import { AgentTimeline } from '@codegeist/agent/timeline.jsx';
 
 const LABEL_LOOK = { 'ai-authored': 'moved', 'ai-assisted': 'new', unknown: 'removed', human: 'success' };
@@ -236,7 +237,7 @@ const App = () => {
                     Release {r.release}
                   </Link>
                   {': '}
-                  {!r.signoff ? 'not signed off' : r.changedSinceSignoff ? '⚠️ changed since sign-off' : `signed off by ${r.signoff.by}, unchanged${r.signoff.bodyKept ? '; a copy was kept at sign-off' : ''}`}
+                  {signoffLabel(r)}
                 </Text>
               ))}
             </Stack>
