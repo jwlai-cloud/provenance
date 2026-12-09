@@ -45,7 +45,8 @@ export function fakeDeps({ history, config, graph, diffs = {} }) {
     storedDiff: async (changeId) => diffs[changeId] ?? null, // Pipelines diffs (#21)
     memo: { get: async (k) => memo.get(k), set: async (k, v) => void memo.set(k, v) },
     addComment: async (key, parts) => {
-      const c = { id: String(comments.length + 1), key, text: parts.map((p) => p.join('')).join('\n') };
+      const text = (x) => (typeof x === 'string' ? x : x.mention ? `@${x.mention}` : x.text);
+      const c = { id: String(comments.length + 1), key, parts, text: parts.map((p) => p.map(text).join('')).join('\n') };
       comments.push(c);
       return { id: c.id };
     },

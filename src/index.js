@@ -7,6 +7,7 @@ import { loadProject, saveHistory, saveConfig, syncGaps, trace, getIssue, projec
 import { demoSetup, demoIssues, demoHistory, PROJECT_KEY, VALIDATOR_KEY } from './demo.js';
 import { withLinks } from './lib/links.js';
 import { signedCopy, signedBodyKey } from './lib/signed.js';
+import { parseReviewerGroups } from './lib/reviewerGroups.js';
 import { recordStatus as recordStatusOf } from './lib/recordStatus.js';
 import { isProjectAdmin, isJiraAdmin, supersede } from './lib/permissions.js';
 import { evidenceRows, writeNarrative, answerQuestion, recordBody, ensureSpace, upsertPage, getPage, sha256 } from './record.js';
@@ -204,11 +205,9 @@ resolver.define('saveReviewerGroups', async ({ payload }) => {
   const projectKey = projectOf(payload);
   await requireProjectAdmin(projectKey, 'change reviewer groups');
   const { config } = await loadProject(projectKey);
-  const groups = {};
-  for (const [k, v] of Object.entries(payload.groups ?? {})) {
-    if (!/^[A-D]$/.test(k)) continue;
-    groups[k] = String(v).split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter((e) => e.includes('@'));
-  }
+  // Emails or Atlassian account IDs; classes the form doesn't send keep their list (#72).
+  const { groups, rejected } = parseReviewerGroups(payload.groups, config.reviewerGroups);
+  if (rejected.length) throw new Error(`Not an email address or Atlassian account ID: ${rejected.slice(0, 5).join(', ')}. Nothing was saved.`);
   await saveConfig(projectKey, { ...config, reviewerGroups: groups });
   await syncGaps(projectKey);
   return { ok: true };
