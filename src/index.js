@@ -3,6 +3,7 @@ import { Queue } from '@forge/events';
 import { kvs } from '@forge/kvs';
 import { randomUUID } from 'node:crypto';
 import { asUser, route, jira } from './atlassian.js';
+import { checkAccess } from './lib/access.js';
 import { loadProject, saveHistory, saveConfig, syncGaps, trace, getIssue, projectSummary, labelledChanges, historySource, TYPES } from './data.js';
 import { demoSetup, demoIssues, demoHistory, PROJECT_KEY, VALIDATOR_KEY } from './demo.js';
 import { withLinks } from './lib/links.js';
@@ -356,6 +357,8 @@ export async function validateVerified(args) {
 // Rovo actions run the same read tools as the agent (shared ADR 0008). Rovo has no run, so a
 // citation token is the row ID itself. Only read tools are exposed to Rovo.
 const rovoCtx = { runId: 'rovo', callId: 'rovo', input: {}, idempotencyKey: 'rovo', cite: (id) => id, asApp: () => null, log: (m) => console.log(m) };
+// Read as the person asking first: Rovo actions answer from app-level reads (#81).
+const userCanRead = (args) => checkAccess(args, (kind, key) => jira(asUser(), kind === 'project' ? route`/rest/api/3/project/${key}` : route`/rest/api/3/issue/${key}?fields=project`), PROJECT_KEY);
 const viaTool = (tool) => {
   // Rovo has no approval gate, so only read tools may back an action (shared ADR 0008).
   if (tool.effect !== 'read') throw new Error(`${tool.name} is not a read tool`);
@@ -369,6 +372,8 @@ const viaTool = (tool) => {
   // Same schema check as the agent runtime, so Rovo inputs meet the same patterns and enums.
   const checked = checkArgs(definedTools.get(tool.name), args);
   if (!checked.ok) return { error: checked.error };
+  const denied = await userCanRead(args);
+  if (denied) return denied;
   try {
     return { note: 'Show each row you cite by its "link" text, copied exactly.', ...withLinks(await tool.run(args, rovoCtx)) };
   } catch (e) {
@@ -414,6 +419,8 @@ export async function answerAuditQuestionAction(payload) {
   const question = norm(payload?.question).slice(0, 1000);
   if (!question) return { error: 'Give the auditor question.' };
   if (payload?.projectKey && !PROJECT_KEY_RE.test(norm(payload.projectKey))) return { error: 'projectKey must be a Jira project key, for example PROV.' };
+  const denied = await userCanRead({ projectKey: projectOf(payload) });
+  if (denied) return denied;
   if (process.env.AUDIT_ANSWER_MODE === 'single') return oneCallAnswer(question, payload);
   let started;
   try {
@@ -434,6 +441,9 @@ export async function checkAuditAnswerAction(payload) {
   if (!runId) return { error: 'Give the handle that answer_audit_question returned.' };
   const run = await auditor.get(runId);
   if (!run) return { error: 'That Auditor run is gone.' };
+  // A handle can be passed on: the answer is only for someone who can see that project.
+  const denied = await userCanRead({ projectKey: run.input?.projectKey ?? PROJECT_KEY });
+  if (denied) return denied;
   const question = run.goal?.replace(/^Auditor question[^:]*: /, '') ?? '';
   return agentAnswer(question, { projectKey: run.input?.projectKey, release: run.input?.release }, runId, norm(payload.handle), startedAt);
 }

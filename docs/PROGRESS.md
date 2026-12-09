@@ -255,3 +255,10 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - `get_diff` shows changed lines before context when not everything fits, so a change late in a long diff is still seen; the shown lines stay in diff order.
 - `get_change` no longer says the diff "is not available yet" or returns `diff: null`; it points to `get_diff`.
 - Not checked live (no paid runs); covered by tool tests, including 25 context lines before the one changed line.
+
+## 2026-12-10 — Rovo actions check the user's access (#81, Fable review S8)
+- Every Rovo read action, answer_audit_question and check_audit_answer first read, as the person asking, the project (and any work item named); if that fails they answer "You don't have access to project X, or it doesn't exist." and read nothing as the app. `src/lib/access.js` with tests, and a source check that each action checks before it reads.
+- Checked on dev (cap 0) in Rovo with Audit Prep: find_changes for project ZZQX returned the access message; trace_requirement for PROV-1 worked as before.
+- Not checked: a real project the user can't see (the dev site has one user who is admin everywhere). The 404/403 paths are covered by tests.
+- A test that imports index.js under plain Node isn't possible (Forge packages need the bundler), so `npm test` has no import check; the site check covers it.
+- Review fixes (#81): the trace follows links only inside its own project (it reads as the app, and the user was checked against that project), which also covers the Auditor agent. Access reads run in parallel; a moved work item's current project is checked too; a 401 asks the user to give the app consent instead of saying "no access". Re-checked in Rovo: ZZQX denied, PROV-1 trace still lists PROV-2 and PROV-3.
