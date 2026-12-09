@@ -13,11 +13,17 @@ import { makeTools } from './agent/tools.js';
 import { deps } from './agent/deps.js';
 import { onBitbucket, storePushes, storePullRequest, bitbucketSetup } from './webhook.js';
 import { agent, startEvidence, evidenceView } from './agent/run.js';
+import { auditor, startAudit, waitForAudit, runOfHandle, cachedFallback, keepFallback } from './agent/auditorRun.js';
+import { FINISHED, auditResult, parseHandle, PROJECT_KEY as PROJECT_KEY_RE, cleanRelease } from './agent/auditor.js';
 import { defineTools, checkArgs } from '@codegeist/agent';
 
-export const agentStep = (event, context) => agent.step(event, context);
-export const agentSweep = () => agent.sweep(); // re-pushes runs whose queue push or step job was lost
-export { liveEvals, liveEvalsRun } from './agent/evals/live.js';
+// One queue for both agents: each job names its agent (#23).
+export const agentStep = (event, context) => (event?.body?.agent === 'auditor' ? auditor : agent).step(event, context);
+// Re-pushes runs whose queue push or step job was lost; one agent's failure doesn't skip the other's.
+export const agentSweep = async () => {
+  for (const r of await Promise.allSettled([agent.sweep(), auditor.sweep()])) if (r.status === 'rejected') console.warn(`sweep failed: ${r.reason?.message ?? r.reason}`);
+};
+export { liveEvals, liveEvalsRun, auditorEvals, auditorEvalsRun } from './agent/evals/live.js';
 
 export { onBitbucket };
 
@@ -324,10 +330,57 @@ export const findChangesAction = viaTool(tools.find_changes);
 export const getChangeAction = viaTool(tools.get_change);
 export const latestTestRunsAction = viaTool(tools.latest_test_runs);
 
+// Auditor mode (#23): a multi-step agent run over the read tools, started here and awaited for up to
+// 15 s; a longer run is picked up with check_audit_answer and its handle. The one-call answer (ADR 0005)
+// is the fallback, kept per run so it is paid for once, and is used outright when the Forge variable
+// AUDIT_ANSWER_MODE is "single". Rovo action functions have 25 s in all, so the fallback's model call
+// (up to 17 s) only runs when enough time is left; otherwise Rovo is told to check again.
+async function oneCallAnswer(question, payload, summary, note) {
+  const rows = evidenceRows(summary ?? (await projectSummary(projectOf(payload))), cleanRelease(payload?.release));
+  return { question, via: 'one call', ...(note && { note }), ...(await answerQuestion(question, rows)) };
+}
+
+async function agentAnswer(question, payload, runId, handle, startedAt) {
+  const later = (note) => ({ question, status: 'working', handle, note });
+  const run = await waitForAudit(runId, Math.max(0, 15_000 - (Date.now() - startedAt)));
+  if (run && !FINISHED.includes(run.status)) return later('The Auditor agent is still reading the evidence. Call check_audit_answer with this handle in about 20 seconds.');
+  const summary = await projectSummary(projectOf(payload));
+  const byId = new Map(evidenceRows(summary, null).map((r) => [r.id, r.url]));
+  const result = auditResult(run, (id) => byId.get(id) ?? null);
+  if (result) return { question, via: 'agent', handle, ...result };
+  const cached = await cachedFallback(runId);
+  if (cached) return cached;
+  if (Date.now() - startedAt > 6_000) return later('The Auditor agent did not finish with a cited answer. Call check_audit_answer with this handle once more for the one-call answer.');
+  const answer = await oneCallAnswer(question, payload, summary, `The Auditor agent did not finish with a cited answer (${run?.reason ?? run?.status ?? 'no run'}); this is the one-call answer.`);
+  await keepFallback(runId, answer);
+  return answer;
+}
+
 export async function answerAuditQuestionAction(payload) {
+  const startedAt = Date.now();
   const question = norm(payload?.question).slice(0, 1000);
   if (!question) return { error: 'Give the auditor question.' };
-  const summary = await projectSummary(projectOf(payload));
-  const rows = evidenceRows(summary, norm(payload?.release) || null);
-  return { question, ...(await answerQuestion(question, rows)) };
+  if (payload?.projectKey && !PROJECT_KEY_RE.test(norm(payload.projectKey))) return { error: 'projectKey must be a Jira project key, for example PROV.' };
+  if (process.env.AUDIT_ANSWER_MODE === 'single') return oneCallAnswer(question, payload);
+  let started;
+  try {
+    started = await startAudit({ question, release: cleanRelease(payload?.release), projectKey: projectOf(payload) });
+  } catch (e) {
+    console.warn(`auditor agent could not start: ${e.message}`);
+    return oneCallAnswer(question, payload, null, 'The Auditor agent could not start; this is the one-call answer.');
+  }
+  // A failed queue push: the sweep starts the run within about 10 minutes.
+  if (started.queued === false) return { question, status: 'working', handle: started.handle, note: 'The Auditor agent is queued. Call check_audit_answer with this handle in a few minutes.' };
+  return agentAnswer(question, payload, started.runId, started.handle, startedAt);
+}
+
+export async function checkAuditAnswerAction(payload) {
+  const startedAt = Date.now();
+  const parsed = parseHandle(payload?.handle);
+  const runId = parsed && (await runOfHandle(parsed));
+  if (!runId) return { error: 'Give the handle that answer_audit_question returned.' };
+  const run = await auditor.get(runId);
+  if (!run) return { error: 'That Auditor run is gone.' };
+  const question = run.goal?.replace(/^Auditor question[^:]*: /, '') ?? '';
+  return agentAnswer(question, { projectKey: run.input?.projectKey, release: run.input?.release }, runId, norm(payload.handle), startedAt);
 }

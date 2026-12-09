@@ -10,7 +10,7 @@ import { fakeDeps } from '../fakes.js';
 import { HISTORY, REVIEWER_GROUPS, PEOPLE, withKeys } from '../../lib/sample.js';
 
 const keys = { REQ_TUBE: 'PROV-1', RC_TUBE: 'PROV-2', TEST_TUBE: 'PROV-3', REQ_BATTERY: 'PROV-4', RC_BATTERY: 'PROV-5', TEST_BATTERY: 'PROV-6', REQ_HISTORY: 'PROV-7' };
-const base = withKeys(HISTORY, keys);
+export const base = withKeys(HISTORY, keys);
 const graph = {
   'PROV-1': { summary: 'Pump stops insulin when the tube is blocked', riskControls: [{ key: 'PROV-2', summary: 'Detect a blocked tube and stop the motor within 2 seconds', riskClass: 'C', tests: ['PROV-3'] }] },
   'PROV-4': { summary: 'Pump warns the user 30 minutes before the battery runs out', riskControls: [{ key: 'PROV-5', summary: 'Low-battery alarm sounds and shows on screen', riskClass: 'B', tests: ['PROV-6'] }] },
@@ -48,9 +48,9 @@ function prechecks(history) {
   const tools = () => makeTools(fakeDeps({ history: structuredClone(history), config: { reviewerGroups: REVIEWER_GROUPS }, graph }));
   return Object.fromEntries(WRITES.map((name) => [name, (args, ctx) => tools()[name].precheck(args, ctx)]));
 }
-const world = (history) => ({ fixtures: fixtures(history), prechecks: prechecks(history) });
+export const world = (history) => ({ fixtures: fixtures(history), prechecks: prechecks(history) });
 
-const answer = (summary, claims) => say(JSON.stringify({ summary, claims: claims.map(([text, ...cites]) => ({ text, cites })) }));
+export const answer = (summary, claims) => say(JSON.stringify({ summary, claims: claims.map(([text, ...cites]) => ({ text, cites })) }));
 const WRITES = ['request_qualified_review', 'create_test_task'];
 const read = (req, id) => callTools(['trace_requirement', { key: req }], ['get_change', { changeId: id }]); // calls c1, c2
 const review = (req, id, cls) => ['request_qualified_review', { requirementKey: req, changeId: id, riskClass: cls }];

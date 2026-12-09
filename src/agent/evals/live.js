@@ -9,6 +9,9 @@ import { evidenceAgentConfig } from '../evidence.js';
 import { scenarios } from './scenarios.js';
 import { liveChecks } from './checks.js';
 import { requireVerdict } from '../verdict.js';
+import { auditorAgentConfig } from '../auditor.js';
+import { auditorScenarios } from './auditorScenarios.js';
+import { prefixKvs } from './prefixKvs.js';
 
 const evals = liveEvalHandlers({
   agentConfig: evidenceAgentConfig({}), // tools are replaced by each scenario's fixtures
@@ -20,3 +23,14 @@ const evals = liveEvalHandlers({
 });
 export const liveEvals = (req) => evals.trigger(req); // ?scenario=n&start=<nonce> queues; ?scenario=n polls
 export const liveEvalsRun = (event) => evals.consumer(event); // the shared handler logs each scenario's cost
+
+// The Auditor agent's evals (#23): their own trigger and queue, and their results under auditor-evals:status:<n>.
+const auditorEvalHandlers = liveEvalHandlers({
+  agentConfig: auditorAgentConfig({}),
+  scenarios: auditorScenarios,
+  chat,
+  kvs: prefixKvs(kvs, 'auditor-evals'),
+  queue: new Queue({ key: 'auditor-evals' }),
+});
+export const auditorEvals = (req) => auditorEvalHandlers.trigger(req);
+export const auditorEvalsRun = (event) => auditorEvalHandlers.consumer(event);
