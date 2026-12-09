@@ -24,14 +24,24 @@ const same = (a, b) => !!a && !!b && String(a.pageId) === String(b.pageId) && a.
 /**
  * The sign-off to trust, and what is wrong with it.
  * stored: the sign-off in Forge storage. shown: the one in the project property. copy: the kept page copy.
- * -> { signoff, problems: [text] }. A problem means the sign-off can't be shown as verified.
+ * hasMark: Provenance has a generated-page mark for this release, which exists only for records made
+ * since sign-offs moved to Forge storage. -> { signoff, problems: [text], notes: [text] }
  */
-export function checkSignoff({ stored, shown, copy }) {
+export function checkSignoff({ stored, shown, copy, hasMark = false }) {
   const problems = [];
-  if (!stored && !shown) return { signoff: null, problems };
-  // Signed before sign-offs were kept in Forge storage: shown as it is, with a note.
-  if (!stored) return { signoff: shown, problems: [], notes: ['signed before sign-offs were kept in Forge storage'] };
-  if (!shown || !same(stored, shown)) problems.push('the sign-off in the project settings does not match the one Provenance kept');
+  if (!stored && !shown) return { signoff: null, problems, notes: [] };
+  if (!stored) {
+    // A record made since this change always has its sign-off in Forge storage: a property-only one is
+    // not Provenance's (it could have been written through the REST API).
+    if (hasMark) return { signoff: shown, problems: ['the sign-off is not one Provenance kept'], notes: [] };
+    // Older records: shown, and said to be from before.
+    return { signoff: shown, problems: [], notes: ['signed before sign-offs were kept in Forge storage'] };
+  }
+  if (!shown || !same(stored, shown)) problems.push('the sign-off in the project settings is missing or does not match the one Provenance kept');
   if (stored.bodyKept && !isSignedCopy(copy, stored)) problems.push('the kept copy of the signed page is missing or does not match');
   return { signoff: stored, problems, notes: [] };
 }
+
+// signOff: signing again changes nothing only when the kept sign-off already matches the live page.
+// The project property is never copied into Forge storage: that would make an edited property trusted.
+export const alreadySigned = (stored, page, pageHash) => !!stored && String(stored.pageId) === String(page.id) && stored.version === page.version && stored.sha256 === pageHash;

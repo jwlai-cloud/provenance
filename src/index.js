@@ -7,7 +7,7 @@ import { loadProject, saveHistory, saveConfig, syncGaps, trace, getIssue, projec
 import { demoSetup, demoIssues, demoHistory, PROJECT_KEY, VALIDATOR_KEY } from './demo.js';
 import { withLinks } from './lib/links.js';
 import { signedCopy, signedBodyKey } from './lib/signed.js';
-import { generatedMark, editedAfterGeneration, generatedKey, signoffStoreKey } from './lib/signoffIntegrity.js';
+import { generatedMark, editedAfterGeneration, generatedKey, signoffStoreKey, alreadySigned } from './lib/signoffIntegrity.js';
 import { parseReviewerGroups } from './lib/reviewerGroups.js';
 import { recordStatus as recordStatusOf } from './lib/recordStatus.js';
 import { isProjectAdmin, isJiraAdmin, supersede } from './lib/permissions.js';
@@ -74,7 +74,7 @@ const recordStatus = (config, projectKey) =>
   recordStatusOf(config, {
     getPage,
     hash: sha256,
-    getStored: async (release) => ({ signoff: await kvs.get(signoffStoreKey(projectKey, release)), copy: await kvs.get(signedBodyKey(projectKey, release)) }),
+    getStored: async (release) => ({ signoff: await kvs.get(signoffStoreKey(projectKey, release)), copy: await kvs.get(signedBodyKey(projectKey, release)), mark: await kvs.get(generatedKey(projectKey, release)) }),
   });
 
 // ---------- Issue panel ----------
@@ -232,14 +232,17 @@ resolver.define('generateRecord', async ({ payload, context }) => {
   const rows = evidenceRows(summary, release);
   const space = await ensureSpace();
   const page = await upsertPage({ spaceId: space.id, pageId: summary.config.records?.[release]?.pageId, title: recordTitle(projectKey, release), storage: recordBody({ summary, rows, release, projectKey }) });
-  // A regenerated record needs a new sign-off. The old one is kept as superseded, with its hash (#68).
-  // Config first: if saving fails, the live sign-off and its kept copy are still both there.
-  const config = supersede(summary.config, release, { reason: 'record regenerated', by: await whoAmI(), byAccountId: context.accountId ?? null });
+  // A regenerated record needs a new sign-off. The old one is kept as superseded, with its hash (#68);
+  // the trail takes the kept sign-off, not the editable property copy (#79).
+  const kept = await kvs.get(signoffStoreKey(projectKey, release));
+  const before = kept ? { ...summary.config, signoffs: { ...summary.config.signoffs, [release]: kept } } : summary.config;
+  const config = supersede(before, release, { reason: 'record regenerated', by: await whoAmI(), byAccountId: context.accountId ?? null });
+  // What Provenance generated, so a sign-off can tell if the page was edited before it (#79). The kept
+  // sign-off goes first, so a failure never leaves it next to a newer page.
+  await kvs.delete(signoffStoreKey(projectKey, release));
+  await kvs.set(generatedKey(projectKey, release), generatedMark(page, sha256));
   await saveConfig(projectKey, { ...config, records: { ...config.records, [release]: { pageId: page.id, url: page.url, spaceId: space.id } } });
   await kvs.delete(signedBodyKey(projectKey, release)).catch((e) => console.warn(`old signed copy not deleted: ${e.message}`));
-  // What Provenance generated, so a sign-off can tell if the page was edited before it (#79).
-  await kvs.set(generatedKey(projectKey, release), generatedMark(page, sha256));
-  await kvs.delete(signoffStoreKey(projectKey, release)).catch((e) => console.warn(`old kept sign-off not deleted: ${e.message}`));
   const jobId = randomUUID();
   await kvs.set(`job:${jobId}`, { status: 'pending' });
   await queue.push({ body: { type: 'narrative', jobId, rows, release } });
@@ -283,14 +286,13 @@ resolver.define('signOff', async ({ payload, context }) => {
   if (!rec) throw new Error('Generate the record first.');
   const page = await getPage(rec.pageId);
   const pageHash = sha256(page.storage);
-  const live = current.signoffs?.[release];
-  // Signing the same unchanged page again changes nothing. Otherwise an earlier sign-off is kept as superseded.
-  if (live && live.version === page.version && live.sha256 === pageHash) {
-    // Signed before sign-offs were kept in Forge storage: keep it now (it matches the live page).
-    if (!(await kvs.get(signoffStoreKey(projectKey, release)))) await kvs.set(signoffStoreKey(projectKey, release), live);
-    return live;
-  }
-  const config = supersede(current, release, { reason: 'signed off again', by: await whoAmI(), byAccountId: context.accountId });
+  const kept = await kvs.get(signoffStoreKey(projectKey, release));
+  // Signing the same unchanged page again changes nothing, but only when the kept sign-off matches it.
+  // The project property is never copied into Forge storage (#79); without a kept one, sign again.
+  if (alreadySigned(kept, page, pageHash) && current.signoffs?.[release]?.sha256 === kept.sha256) return kept;
+  // An earlier sign-off is kept as superseded: the kept one if there is one, not the editable property copy.
+  const before = kept ? { ...current, signoffs: { ...current.signoffs, [release]: kept } } : current;
+  const config = supersede(before, release, { reason: 'signed off again', by: await whoAmI(), byAccountId: context.accountId });
   // ADR 0008: keep the signed body itself when it is small. Optional: a failure never blocks the sign-off.
   let bodyKept = false;
   const copy = signedCopy(page);

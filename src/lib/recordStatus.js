@@ -14,7 +14,7 @@ export async function recordStatus(config, { getPage, hash, getStored = async ()
     } catch (e) {
       stored = { failed: e.message };
     }
-    const check = checkSignoff({ stored: stored.signoff, shown: config.signoffs?.[release], copy: stored.copy });
+    const check = checkSignoff({ stored: stored.signoff, shown: config.signoffs?.[release], copy: stored.copy, hasMark: !!stored.mark });
     if (stored.failed) check.problems.push(`the kept sign-off could not be read (${stored.failed})`);
     const so = check.signoff;
     let page = null;
@@ -29,7 +29,8 @@ export async function recordStatus(config, { getPage, hash, getStored = async ()
       }
     }
     // A sign-off whose stored record doesn't check out is never shown as verified.
-    const state = check.problems.length && so ? 'unverified' : signoffState(so, page);
+    // Any problem, including a kept sign-off that couldn't be read, means it can't be shown as verified.
+    const state = check.problems.length ? 'unverified' : signoffState(so, page);
     if (check.problems.length) error = [error, ...check.problems].filter(Boolean).join('; ');
     out.push({ release, ...rec, signoff: so ?? null, signoffState: state, changedSinceSignoff: state === 'changed', problems: check.problems, notes: check.notes ?? [], error });
   }

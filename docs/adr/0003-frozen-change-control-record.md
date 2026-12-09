@@ -29,4 +29,7 @@ The output auditors see is a per-release record: trace matrix, AI-written change
 - The live sign-off is kept in Forge storage, as this ADR intended. The Jira project property keeps a copy for display; if the two differ, the record shows "could not verify" instead of "unchanged".
 - Provenance keeps the version and SHA-256 of the record page it generated. A sign-off records whether the page was edited between generation and sign-off, and the screens say so.
 - The kept copy of the signed page (ADR 0008) is checked against the sign-off; a missing or changed copy also shows as "could not verify".
+- A sign-off that exists only in the project property is trusted only for records generated before this change (they have no generated-page mark); for any newer record it shows "the sign-off is not one Provenance kept". Signing again never copies the property into Forge storage: it signs afresh as the person clicking. The superseded trail takes the kept sign-off, not the property copy.
+- Order: regenerating deletes the kept sign-off before saving the config; signing writes the kept sign-off before the property. A failure in between shows "could not verify" until the next attempt, never a false "unchanged".
+- Edits made between generating the record and the summary step are overwritten by that step and not flagged; edits after it are.
 - Not done: a hash of the change history at each save, to flag history edited outside Provenance.

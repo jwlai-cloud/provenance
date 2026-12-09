@@ -220,7 +220,7 @@ const App = () => {
                 <Button isDisabled={!!step} onClick={() => record(rel)}>
                   {r ? 'Regenerate record' : 'Generate record'}
                 </Button>
-                {r && !r.signoff && (
+                {r && (!r.signoff || r.signoffState === 'unverified') && ( // a sign-off that can't be verified can be signed again (#79)
                   <Button appearance="primary" isDisabled={!!step} onClick={() => signOff(rel)}>
                     Sign off
                   </Button>
