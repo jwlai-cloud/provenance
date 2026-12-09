@@ -98,7 +98,7 @@ const App = () => {
   return (
     <Stack space="space.200">
       <Heading as="h1">Provenance</Heading>
-      <Text>Prove how AI-written code was checked, before the auditor asks. Provenance labels every code change linked to a requirement as human, AI-assisted, AI-authored or unknown, holds AI-written changes on risk controls to a higher bar, and blocks "Verified" until that bar is met.</Text>
+      <Text>Show how AI-written code was checked, before the auditor asks. Provenance labels every code change linked to a requirement as human, AI-assisted, AI-authored or unknown, holds AI-written changes on risk controls to a higher bar, and blocks "Verified" until that bar is met.</Text>
 
       <Heading as="h3">Try it with demo data</Heading>
       <Text>Creates project PROV (a small insulin pump) with Requirement, Risk Control and Test work items, a Requirement workflow with a "Verified" status guarded by Provenance, reviewer groups per risk class, and a sample change history (commits, pull requests, approvals, test runs). You need to be a Jira admin.</Text>
