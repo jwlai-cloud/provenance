@@ -2,11 +2,21 @@
 // "could not verify" path is tested. A page that can't be read, or comes back without a body, is
 // "could not verify", never "unchanged".
 import { signoffState } from './signoffState.js';
+import { checkSignoff } from './signoffIntegrity.js';
 
-export async function recordStatus(config, { getPage, hash }) {
+// getStored(release) -> { signoff, copy } from Forge storage (#79); optional, for older callers and tests.
+export async function recordStatus(config, { getPage, hash, getStored = async () => ({}) }) {
   const out = [];
   for (const [release, rec] of Object.entries(config?.records ?? {})) {
-    const so = config.signoffs?.[release];
+    let stored = {};
+    try {
+      stored = (await getStored(release)) ?? {};
+    } catch (e) {
+      stored = { failed: e.message };
+    }
+    const check = checkSignoff({ stored: stored.signoff, shown: config.signoffs?.[release], copy: stored.copy });
+    if (stored.failed) check.problems.push(`the kept sign-off could not be read (${stored.failed})`);
+    const so = check.signoff;
     let page = null;
     let error = null;
     if (so) {
@@ -18,8 +28,10 @@ export async function recordStatus(config, { getPage, hash }) {
         error = e.message;
       }
     }
-    const state = signoffState(so, page);
-    out.push({ release, ...rec, signoff: so ?? null, signoffState: state, changedSinceSignoff: state === 'changed', error });
+    // A sign-off whose stored record doesn't check out is never shown as verified.
+    const state = check.problems.length && so ? 'unverified' : signoffState(so, page);
+    if (check.problems.length) error = [error, ...check.problems].filter(Boolean).join('; ');
+    out.push({ release, ...rec, signoff: so ?? null, signoffState: state, changedSinceSignoff: state === 'changed', problems: check.problems, notes: check.notes ?? [], error });
   }
   return out;
 }

@@ -14,6 +14,7 @@ export function signoffLabel(r) {
   const state = r?.signoffState ?? (r?.signoff ? SIGNOFF.UNVERIFIED : SIGNOFF.NONE);
   if (state === SIGNOFF.NONE) return 'not signed off';
   if (state === SIGNOFF.CHANGED) return '⚠️ changed since sign-off';
-  if (state === SIGNOFF.UNVERIFIED) return `⚠️ signed off by ${r.signoff.by}, but the page could not be read to verify it`;
-  return `signed off by ${r.signoff.by}, unchanged${r.signoff.bodyKept ? '; a copy was kept at sign-off' : ''}`;
+  if (state === SIGNOFF.UNVERIFIED) return r.problems?.length ? `⚠️ signed off by ${r.signoff.by}, but ${r.problems.join('; ')}` : `⚠️ signed off by ${r.signoff.by}, but the page could not be read to verify it`;
+  const edited = r.signoff.editedAfterGeneration ? '; ⚠️ the page was edited after Provenance generated it, before sign-off' : '';
+  return `signed off by ${r.signoff.by}, unchanged${r.signoff.bodyKept ? '; a copy was kept at sign-off' : ''}${edited}`;
 }
