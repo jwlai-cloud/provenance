@@ -57,9 +57,13 @@ Regulated software teams now ship code written by Rovo Dev, Copilot, Claude Code
 - Change-control record in Confluence, frozen with a hash
 - Attribution coverage on the project page
 
-**Should**
-- `rovo:skill` "Trace regulated changes" packaging the three actions
-- SOX/DORA preset (same check, finance wording: change author, approver, segregation of duties)
+**Should** (scope review 2026-12-09, #18: past winners did one thing well; nothing here may risk the demo moment)
+- `rovo:skill` "Trace regulated changes" packaging the three actions. **Kept: done** (checked on the dev site, #7).
+- Evidence agent reads the diff: "does this change touch the safety function?" (#21). **Kept: done.** Sample diffs are on the judge path; the Bitbucket Pipelines source is optional setup, off the judge path.
+- Auditor answers through the agent loop, plus golden evals (#23). **Kept,** because it is the Agents story. The current one-call Auditor mode stays as the fallback, so the demo question works either way.
+
+**Deferred** (moved to the Backlog milestone)
+- SOX/DORA preset (#9: same check, finance wording: change author, approver, segregation of duties). It adds a second vocabulary to a demo that has to land one story in 3 minutes, and the QA/RA advisor check is still open. If the advisor says authorship doesn't matter to medical device auditors, the kill criterion below switches the whole framing to SOX, which is a rewrite of the wording, not a preset.
 
 **Could**
 - Xray or Zephyr test results instead of the built-in Test issue type

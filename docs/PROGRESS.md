@@ -198,3 +198,6 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - The sign-off entry records `bodyKept`, and the Provenance page and panel say "a copy was kept at sign-off". `src/lib/signed.js` makes the copy and checks a stored copy against the sign-off (its own hash and the sign-off's must match); tested, including multi-byte and quote-heavy bodies.
 - Checked on dev: signing off the release 2.2 record shows the new line.
 - Nothing reads the copy yet: it is there for a PDF built from the signed version, the next step only if the QA/RA advisor asks for a file.
+
+## 2026-12-09 — scope review (#18)
+- PRD Should list reviewed against the past-winners note ("polish beats breadth"). Kept and done: the `rovo:skill` (#7) and the diff reading (#21). Kept: Auditor answers through the agent loop (#23), with the current one-call Auditor mode as fallback. Deferred to the Backlog milestone: the SOX/DORA preset (#9).
