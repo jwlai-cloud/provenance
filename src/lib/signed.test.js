@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { signedCopy, isSignedCopy, signedBodyKey, MAX_SIGNED_BODY } from './signed.js';
+import { signedCopy, isSignedCopy, signedBodyKey, MAX_SIGNED_BYTES } from './signed.js';
 import { sha } from './webhook.js';
 
 const page = { id: '123', version: 4, storage: '<h1>Record</h1><p>PR-112</p>' };
@@ -12,9 +12,13 @@ test('a small signed body is kept with its hash, and matches the sign-off', () =
   assert.equal(isSignedCopy(copy, signoff), true);
 });
 
-test('a body over the limit is not kept', () => {
-  assert.equal(signedCopy({ ...page, storage: 'x'.repeat(MAX_SIGNED_BODY + 1) }), null);
-  assert.ok(signedCopy({ ...page, storage: 'x'.repeat(MAX_SIGNED_BODY) }));
+test('the limit is on stored bytes: multi-byte or quote-heavy bodies count more', () => {
+  assert.ok(signedCopy({ ...page, storage: 'x'.repeat(200_000) }));
+  assert.equal(signedCopy({ ...page, storage: 'x'.repeat(MAX_SIGNED_BYTES) }), null);
+  assert.equal(signedCopy({ ...page, storage: '\u8a18'.repeat(100_000) }), null); // 3 bytes each
+  assert.equal(signedCopy({ ...page, storage: '"'.repeat(120_000) }), null); // escaped to 2 bytes each
+  const kept = signedCopy({ ...page, storage: '\u8a18'.repeat(70_000) });
+  assert.ok(Buffer.byteLength(JSON.stringify(kept)) <= MAX_SIGNED_BYTES);
 });
 
 test('a copy that was changed, or belongs to another version, is not the signed body', () => {
@@ -25,8 +29,9 @@ test('a copy that was changed, or belongs to another version, is not the signed 
   assert.equal(isSignedCopy(null, signoff), false);
 });
 
-test('the storage key is a hash: release names can hold any characters', () => {
-  const k = signedBodyKey('PROV', 'release 2.3 / hotfix', '123', 4);
+test('one key per project and release; the parts cannot run together', () => {
+  const k = signedBodyKey('PROV', 'release 2.3 / hotfix');
   assert.match(k, /^signed:[0-9a-f]{64}$/);
-  assert.notEqual(k, signedBodyKey('PROV', 'release 2.3 / hotfix', '123', 5));
+  assert.notEqual(signedBodyKey('PROV', 'a\nb'), signedBodyKey('PROV\na', 'b'));
+  assert.equal(signedBodyKey('PROV', '2.3'), signedBodyKey('PROV', '2.3'));
 });

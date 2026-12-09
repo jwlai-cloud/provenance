@@ -236,7 +236,7 @@ const App = () => {
                     Release {r.release}
                   </Link>
                   {': '}
-                  {!r.signoff ? 'not signed off' : r.changedSinceSignoff ? '⚠️ changed since sign-off' : `signed off by ${r.signoff.by}, unchanged`}
+                  {!r.signoff ? 'not signed off' : r.changedSinceSignoff ? '⚠️ changed since sign-off' : `signed off by ${r.signoff.by}, unchanged${r.signoff.bodyKept ? '; a copy was kept at sign-off' : ''}`}
                 </Text>
               ))}
             </Stack>

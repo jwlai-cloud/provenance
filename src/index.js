@@ -199,6 +199,7 @@ resolver.define('generateRecord', async ({ payload }) => {
   const page = await upsertPage({ spaceId: space.id, pageId: summary.config.records?.[release]?.pageId, title: recordTitle(projectKey, release), storage: recordBody({ summary, rows, release, projectKey }) });
   const signoffs = { ...summary.config.signoffs };
   delete signoffs[release]; // a regenerated record needs a new sign-off
+  await kvs.delete(signedBodyKey(projectKey, release)).catch((e) => console.warn(`old signed copy not deleted: ${e.message}`));
   await saveConfig(projectKey, { ...summary.config, records: { ...summary.config.records, [release]: { pageId: page.id, url: page.url, spaceId: space.id } }, signoffs });
   const jobId = randomUUID();
   await kvs.set(`job:${jobId}`, { status: 'pending' });
@@ -238,10 +239,18 @@ resolver.define('signOff', async ({ payload }) => {
   const rec = config.records?.[release];
   if (!rec) throw new Error('Generate the record first.');
   const page = await getPage(rec.pageId);
-  // ADR 0008: keep the signed body itself when it is small (in Forge storage, under its own key).
+  // ADR 0008: keep the signed body itself when it is small. Optional: a failure never blocks the sign-off.
+  let bodyKept = false;
   const copy = signedCopy(page);
-  if (copy) await kvs.set(signedBodyKey(projectKey, release, page.id, page.version), copy);
-  const signoffs = { ...config.signoffs, [release]: { pageId: page.id, version: page.version, sha256: sha256(page.storage), bodyKept: !!copy, by: await whoAmI(), at: new Date().toISOString() } };
+  if (copy) {
+    try {
+      await kvs.set(signedBodyKey(projectKey, release), copy);
+      bodyKept = true;
+    } catch (e) {
+      console.warn(`signed copy not kept for ${projectKey} ${release}: ${e.message}`);
+    }
+  }
+  const signoffs = { ...config.signoffs, [release]: { pageId: page.id, version: page.version, sha256: sha256(page.storage), bodyKept, by: await whoAmI(), at: new Date().toISOString() } };
   await saveConfig(projectKey, { ...config, signoffs });
   return signoffs[release];
 });
