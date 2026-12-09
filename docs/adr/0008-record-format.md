@@ -49,3 +49,5 @@ Accepted on 2026-11-18, as recommended:
 - For Codegeist the record is the Confluence page only (option 1).
 - If it is small, sign-off also stores the signed page body (option 4), so a later PDF can be built from exactly what was signed.
 - A PDF built on request from the signed version (option 3) is the next step, and only if the QA/RA advisor says auditors need a file.
+
+How option 4 is built (#10): the copy is kept in Forge storage under a hash of the project and release, one per release, when its stored JSON is 230,000 bytes or less. A new sign-off replaces it; regenerating the record deletes it. A failed copy never blocks the sign-off.
