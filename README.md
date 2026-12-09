@@ -53,6 +53,8 @@ Provenance reads Bitbucket through a webhook. Only events after you add it are s
 
 Connecting a repository needs step 2 done first, and work item keys must be in project PROV.
 
+Bitbucket hides email addresses, so approvals from a real pull request are matched by Atlassian account ID. To let a real approval clear the "qualified" check, add the reviewer's account ID (from their Atlassian profile URL, for example `712020:…`) to the reviewer group for the risk class on the Provenance page.
+
 When a pull request names a PROV key and its change is AI-written (or of unknown authorship) on a risk control with an open gap, the requirement gets a "verification gap opened" comment and the Evidence agent starts on its own. If another agent run on that requirement is still waiting for approval, the new change gets its run on its next webhook event, or by hand from the panel. After the merge, a "verification gap changed" comment shows the updated test gap.
 
 Events without a matching signature are refused. A repository can only add changes to the project it was connected to.
