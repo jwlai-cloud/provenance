@@ -65,14 +65,16 @@ With the webhook alone, the Evidence agent can't see what a pull request changed
 
 1. In the repository, open **Repository settings → Repository variables** and add two **Secured** variables:
    - `PROVENANCE_URL`: the URL shown by **Connect repository**.
-   - `PROVENANCE_SECRET`: the secret shown there (the same one as the webhook).
+   - `PROVENANCE_SECRET`: the Pipelines secret shown there. It is not the webhook secret: it can only sign diffs, so someone who reads it from a pipeline can't fake an approval or a merge.
 2. Copy [`docs/bitbucket-pipelines.yml`](docs/bitbucket-pipelines.yml) to `bitbucket-pipelines.yml` at the repository root (or add its step to your existing file), and enable Pipelines.
 3. Open or update a pull request. The step signs the diff with the secret and posts it.
 
 - Provenance keeps up to 300 diff lines (context included) per pull request, and the step sends at most the first 200 KB. The agent is told when a diff was cut.
 - A diff is used only while it matches the pull request's latest commit; after a new push it waits for the next pipeline run.
 - The step never fails the pipeline. Pull requests from forks don't get secured variables, so nothing is sent for them.
-- The secret stays in the secured variable; never put it in the file. Anyone who can run pipelines in the repository can read it, as with the webhook secret.
+- The secret stays in the secured variable; never put it in the file. Anyone who can run pipelines in the repository can read it, which is why it is separate from the webhook secret. "Make new secrets" replaces both.
+
+Upgrading from a version before the separate Pipelines secret: click **Connect repository** again and put the new Pipelines secret in `PROVENANCE_SECRET`. A step still using the webhook secret is refused, and since the step never fails the pipeline, that shows only as "Provenance did not accept the diff" in its log.
 
 The demo data already has diffs, so the judge steps don't need this.
 
