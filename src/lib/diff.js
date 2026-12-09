@@ -1,5 +1,5 @@
 // Diffs from a Bitbucket Pipelines step (#21, ADR 0006): the step posts `git diff` of the pull request,
-// signed with the repository's secret, to the same web trigger as the webhooks. Pure functions.
+// signed with the repository's Pipelines secret (not the webhook secret, #75), to the same web trigger as the webhooks. Pure functions.
 import { sha } from './webhook.js';
 
 export const DIFF_EVENT = 'provenance:diff';
@@ -101,3 +101,8 @@ export function diffFreshness(stored, change) {
   const same = latest.startsWith(stored.commit) || stored.commit.startsWith(latest);
   return same ? { current: true } : { current: false, note: `The stored diff is from commit ${stored.commit.slice(0, 12)}, not the latest commit ${latest.slice(0, 12)}: it waits for the next Pipelines run.` };
 }
+
+// Which of a repository's two secrets signs an event (issue #75): the Pipelines secret signs only the
+// diff event, and the webhook secret only Bitbucket's own events. Anyone who can run pipelines can read
+// the Pipelines secret, so it must never be able to sign an approval or a merge.
+export const secretKindFor = (eventKey) => (eventKey === DIFF_EVENT ? 'pipelines' : 'webhook');
