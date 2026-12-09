@@ -224,7 +224,7 @@ const App = () => {
           })}
 
           <Heading as="h4">Reviewer groups</Heading>
-          <Text>Email addresses of qualified reviewers per risk class, separated by commas. An AI-written change on a Class C risk control needs approval from a Class C reviewer.</Text>
+          <Text>Qualified reviewers per risk class: email addresses or Atlassian account IDs, separated by commas. Approvals from Bitbucket are matched by account ID, because Bitbucket hides emails. An AI-written change on a Class C risk control needs approval from a Class C reviewer.</Text>
           {['A', 'B', 'C'].map((k) => (
             <Stack key={k} space="space.050">
               <Label labelFor={`group-${k}`}>Class {k} reviewers</Label>
