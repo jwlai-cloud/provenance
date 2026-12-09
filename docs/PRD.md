@@ -4,7 +4,7 @@ Prove how AI-written code was checked, before the auditor asks.
 
 - **Category:** Apps for Specialized Industries (medical device software first; SOX and DORA change management as the fallback framing)
 - **Bonus:** Best Agents (Rovo)
-- **Status:** Draft, 2026-11-11, revised after Grill review. **Premise to be confirmed by a QA/RA advisor by 18 Nov.**
+- **Status:** Draft, 2026-11-11, revised after Grill review; scope reviewed 2026-12-09 (#18). **The QA/RA advisor check (due 18 Nov) has no recorded answer in this repo yet** (hub issue 3).
 
 ## Pitch
 
@@ -57,11 +57,15 @@ Regulated software teams now ship code written by Rovo Dev, Copilot, Claude Code
 - Change-control record in Confluence, frozen with a hash
 - Attribution coverage on the project page
 
-**Should**
-- `rovo:skill` "Trace regulated changes" packaging the three actions
-- SOX/DORA preset (same check, finance wording: change author, approver, segregation of duties)
+**Should** (scope review 2026-12-09, #18: past winners did one thing well; nothing here may risk the demo moment)
+- `rovo:skill` "Trace regulated changes" packaging the three actions. **Kept: done** (#7; seen working in Rovo on the dev site, one run per version).
+- Evidence agent reads the diff: "does this change touch the safety function?" (#21). **Kept: built for the sample diffs, which are the judge path.** The real-PR source (a Bitbucket Pipelines step) is built but has had no real run, so a real PR still gets "unclear". It stays optional setup, off the judge path and out of the README's judge steps.
+- Auditor answers through the agent loop, plus golden evals (#23). **Kept,** because it is the Agents story. The current one-call Auditor mode stays as the fallback. **Trigger:** if the agent-loop answer doesn't pass its live eval at the S5 sprint-end run (16 Dec), the demo uses the one-call mode.
 
-**Could**
+**Deferred** (moved to the Backlog milestone)
+- SOX/DORA preset (#9: same check, finance wording: change author, approver, segregation of duties). It adds a second vocabulary to a demo that has to land one story in 3 minutes, and the QA/RA advisor check is still open. If the advisor says authorship doesn't matter to medical device auditors, the kill criterion below switches the whole framing to SOX, which is a rewrite of the wording, not a preset. So plan B is accepted as unprepared: if it is needed, it costs a wording pass across the app and the demo.
+
+**Could** (not before submit: none is in the demo script)
 - Xray or Zephyr test results instead of the built-in Test issue type
 - Teamwork Graph connector to write attribution records into the graph
 - Read AMP attribution once Atlassian ships it
