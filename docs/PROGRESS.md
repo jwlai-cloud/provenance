@@ -277,3 +277,9 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - Checked on dev (cap 0): regenerated 2.2, its page carries the new sign-off text; signed off again, "unchanged".
 - Review fixes (#85): the release rule matches the code (release/, release-, releases/, releases-, any case; no release means not in release records or release questions); the fallback text says a rule-based summary is used when the model can't run and that a late fallback comes on the next check; "prove" becomes "show" in the README, PRD and ADR 0008; "signed" becomes "signed off" in ADRs 0002 and 0003. The panel and Provenance page show "release none" instead of a blank (checked on dev).
 - #87: the Provenance page intro and the app description say "Show how AI-written code was checked" instead of "Prove" (missed in #85). Checked on dev.
+
+## 2026-12-10 — end of the Fable fix list
+- Done: S1, S2, J2+J5, S5, S6, S4+S3 (#80), S8 (#82), S7 (#84), docs J3/J4/wording (#86, #88).
+- Deferred: item 10, test results from the Pipelines step. It's optional, a judge can't trigger a real Pipelines run, and the Pipelines secret is readable by anyone who can run pipelines, so CI test results would need to be marked unverified (not closing gaps) or use a separate trusted source. Decide after the eval.
+- Dev runs main (ea3504f) plus #88; checked at cap 0: regenerate and sign-off of 2.2 ("unchanged"), one Audit Prep auditor question with its Rule check. Cap removed.
+- Next, before the eval: sync the shared agent runtime from hub 097b56e (agent.view and describe), as Departure Kit did.
