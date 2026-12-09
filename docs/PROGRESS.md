@@ -253,3 +253,4 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - Checked on dev (cap 0) in Rovo with Audit Prep: find_changes for project ZZQX returned the access message; trace_requirement for PROV-1 worked as before.
 - Not checked: a real project the user can't see (the dev site has one user who is admin everywhere). The 404/403 paths are covered by tests.
 - A test that imports index.js under plain Node isn't possible (Forge packages need the bundler), so `npm test` has no import check; the site check covers it.
+- Review fixes (#81): the trace follows links only inside its own project (it reads as the app, and the user was checked against that project), which also covers the Auditor agent. Access reads run in parallel; a moved work item's current project is checked too; a 401 asks the user to give the app consent instead of saying "no access". Re-checked in Rovo: ZZQX denied, PROV-1 trace still lists PROV-2 and PROV-3.
