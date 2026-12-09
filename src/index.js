@@ -13,11 +13,14 @@ import { makeTools } from './agent/tools.js';
 import { deps } from './agent/deps.js';
 import { onBitbucket, storePushes, storePullRequest, bitbucketSetup } from './webhook.js';
 import { agent, startEvidence, evidenceView } from './agent/run.js';
+import { auditor, startAudit, waitForAudit, auditResult, RUN_ID } from './agent/auditorRun.js';
+import { FINISHED } from './agent/auditor.js';
 import { defineTools, checkArgs } from '@codegeist/agent';
 
-export const agentStep = (event, context) => agent.step(event, context);
-export const agentSweep = () => agent.sweep(); // re-pushes runs whose queue push or step job was lost
-export { liveEvals, liveEvalsRun } from './agent/evals/live.js';
+// One queue for both agents: each job names its agent (#23).
+export const agentStep = (event, context) => (event?.body?.agent === 'auditor' ? auditor : agent).step(event, context);
+export const agentSweep = async () => { await agent.sweep(); await auditor.sweep(); }; // re-pushes runs whose queue push or step job was lost
+export { liveEvals, liveEvalsRun, auditorEvals, auditorEvalsRun } from './agent/evals/live.js';
 
 export { onBitbucket };
 
@@ -324,10 +327,45 @@ export const findChangesAction = viaTool(tools.find_changes);
 export const getChangeAction = viaTool(tools.get_change);
 export const latestTestRunsAction = viaTool(tools.latest_test_runs);
 
+// Auditor mode (#23): a multi-step agent run over the read tools, started here and awaited for up to
+// 15 s; a longer run is picked up with check_audit_answer. The one-call answer (ADR 0005) stays as the
+// fallback, and is used outright when the Forge variable AUDIT_ANSWER_MODE is "single".
+async function oneCallAnswer(question, payload, note) {
+  const summary = await projectSummary(projectOf(payload));
+  const rows = evidenceRows(summary, norm(payload?.release) || null);
+  return { question, via: 'one call', ...(note && { note }), ...(await answerQuestion(question, rows)) };
+}
+
+async function agentAnswer(question, payload, runId) {
+  const run = await waitForAudit(runId, 15_000);
+  if (run && !FINISHED.includes(run.status)) {
+    return { question, status: 'working', runId, note: 'The Auditor agent is still reading the evidence. Call check_audit_answer with this runId in about 20 seconds.' };
+  }
+  const summary = await projectSummary(projectOf(payload));
+  const byId = new Map(evidenceRows(summary, null).map((r) => [r.id, r.url]));
+  const result = auditResult(run, (id) => byId.get(id) ?? null);
+  if (result) return { question, via: 'agent', runId, ...result };
+  return oneCallAnswer(question, payload, `The Auditor agent did not finish with a cited answer (${run?.reason ?? run?.status ?? 'no run'}); this is the one-call answer.`);
+}
+
 export async function answerAuditQuestionAction(payload) {
   const question = norm(payload?.question).slice(0, 1000);
   if (!question) return { error: 'Give the auditor question.' };
-  const summary = await projectSummary(projectOf(payload));
-  const rows = evidenceRows(summary, norm(payload?.release) || null);
-  return { question, ...(await answerQuestion(question, rows)) };
+  if (process.env.AUDIT_ANSWER_MODE === 'single') return oneCallAnswer(question, payload);
+  try {
+    const runId = await startAudit({ question, release: norm(payload?.release) || null, projectKey: projectOf(payload) });
+    return await agentAnswer(question, payload, runId);
+  } catch (e) {
+    console.warn(`auditor agent failed: ${e.message}`);
+    return oneCallAnswer(question, payload, 'The Auditor agent could not run; this is the one-call answer.');
+  }
+}
+
+export async function checkAuditAnswerAction(payload) {
+  const runId = norm(payload?.runId);
+  if (!RUN_ID.test(runId)) return { error: 'Give the runId that answer_audit_question returned.' };
+  const run = await auditor.get(runId);
+  if (!run) return { error: `No Auditor run ${runId}.` };
+  const question = run.goal?.replace(/^Auditor question[^:]*: /, '') ?? '';
+  return agentAnswer(question, { ...payload, projectKey: run.input?.projectKey, release: run.input?.release }, runId);
 }

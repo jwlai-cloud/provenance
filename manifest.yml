@@ -40,6 +40,7 @@ modules:
         - get_change
         - latest_test_runs
         - answer_audit_question
+        - check_audit_answer
       skills:
         - trace-regulated-changes
   rovo:skill:
@@ -106,7 +107,7 @@ modules:
       name: Answer auditor question
       function: action-answer
       actionVerb: GET
-      description: Auditor mode. Answer an auditor's question from stored evidence. Returns only claims that cite evidence row IDs, with links.
+      description: Auditor mode. Answer an auditor's question from stored evidence with the Auditor agent, which reads the evidence in several steps. Returns only claims that cite evidence row IDs, with links, or status working with a runId when the agent needs longer.
       inputs:
         question:
           title: Auditor question
@@ -123,6 +124,17 @@ modules:
           type: string
           required: false
           description: Jira project key. Defaults to PROV.
+    - key: check_audit_answer
+      name: Check auditor answer
+      function: action-check-audit
+      actionVerb: GET
+      description: Get the answer of an Auditor agent run that answer_audit_question reported as still working.
+      inputs:
+        runId:
+          title: Run ID
+          type: string
+          required: true
+          description: The runId that answer_audit_question returned.
     - key: get_change
       name: Get change
       function: action-change
@@ -193,7 +205,21 @@ modules:
           - { key: fail, statusCode: 200, contentType: application/json, body: '{"state":"fail"}' }
           - { key: notrun, statusCode: 200, contentType: application/json, body: '{"state":"notrun"}' }
           - { key: end, statusCode: 404, contentType: application/json, body: '{"end":true}' }
+    - key: auditor-evals
+      function: auditor-evals-trigger
+      response:
+        type: static
+        outputs:
+          - { key: queued, statusCode: 200, contentType: application/json, body: '{"queued":true}' }
+          - { key: pending, statusCode: 200, contentType: application/json, body: '{"state":"pending"}' }
+          - { key: pass, statusCode: 200, contentType: application/json, body: '{"state":"pass"}' }
+          - { key: fail, statusCode: 200, contentType: application/json, body: '{"state":"fail"}' }
+          - { key: notrun, statusCode: 200, contentType: application/json, body: '{"state":"notrun"}' }
+          - { key: end, statusCode: 404, contentType: application/json, body: '{"end":true}' }
   consumer:
+    - key: auditor-evals-consumer
+      queue: auditor-evals
+      function: auditor-evals-run
     - key: agent-steps-consumer
       queue: agent-steps
       function: agent-step
@@ -240,6 +266,13 @@ modules:
       handler: index.latestTestRunsAction
     - key: action-answer
       handler: index.answerAuditQuestionAction
+    - key: action-check-audit
+      handler: index.checkAuditAnswerAction
+    - key: auditor-evals-trigger
+      handler: index.auditorEvals
+    - key: auditor-evals-run
+      handler: index.auditorEvalsRun
+      timeoutSeconds: 300
 resources:
   - key: home-ui
     path: src/frontend/home.jsx
