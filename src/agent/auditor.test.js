@@ -65,3 +65,55 @@ test('index.js routes each step job to its agent, and sweeps both', async () => 
   assert.match(src, /event\?\.body\?\.agent === 'auditor' \? auditor : agent\)\.step/);
   assert.match(src, /Promise\.allSettled\(\[agent\.sweep\(\), auditor\.sweep\(\)\]\)/);
 });
+
+test('ruleCheck: cited changes, changes tied to cited rows, and every change in scope with an open gap', async () => {
+  const { ruleCheck } = await import('./auditor.js');
+  const rows = [
+    { id: 'PROV-2', kind: 'risk control' },
+    { id: 'PR-112', kind: 'change', label: 'ai-authored', release: '2.3', url: 'https://bitbucket.org/x/pull-requests/112', workItems: ['PROV-2'] },
+    { id: 'PR-118', kind: 'change', label: 'ai-assisted', release: '2.3', workItems: ['PROV-5'] },
+    { id: 'PR-120', kind: 'change', label: 'unknown', release: '2.3', workItems: ['PROV-2'] },
+    { id: 'PR-121', kind: 'change', label: 'human', release: '2.3', workItems: [] },
+    { id: 'demo/pump-PR-7', kind: 'change', label: 'ai-assisted', release: '2.3' },
+    { id: 'GAP-demo/pump-PR-7-PROV-5-test', kind: 'open gap', change: 'demo/pump-PR-7', riskControl: 'PROV-5', text: 'No passing test since this change merged' },
+    { id: 'GAP-PR-112-PROV-2-test', kind: 'open gap', change: 'PR-112', riskControl: 'PROV-2', text: 'no test run after merge' },
+    { id: 'GAP-PR-112-PROV-2-qualified', kind: 'open gap', change: 'PR-112', riskControl: 'PROV-2', text: 'no Class C approval' },
+  ];
+  // The answer cites PR-118 and one PR-112 gap, and the risk control PROV-2; it never names PR-7.
+  const r = ruleCheck(['PR-118', 'GAP-PR-112-PROV-2-test', 'PROV-2', 'NOPE'], rows);
+  const by = Object.fromEntries(r.changes.map((e) => [e.change, e]));
+  assert.deepEqual(Object.keys(by).sort(), ['PR-112', 'PR-118', 'PR-120', 'demo/pump-PR-7']); // PR-121: not tied, no gaps
+  assert.deepEqual(by['PR-112'].openGaps.map((g) => g.cited), [true, false]);
+  assert.equal(by['PR-112'].citedInAnswer, false); // reached through its gap
+  assert.equal(by['demo/pump-PR-7'].openGaps[0].cited, false); // never mentioned, still listed
+  assert.equal(by['PR-118'].citedInAnswer, true);
+  assert.equal(r.changes[0].openGaps.some((g) => !g.cited), true); // left-out gaps first
+  assert.match(by['PR-112'].link, /^\[PR-112\]\(https:/);
+  assert.match(by['demo/pump-PR-7'].openGaps[0].link, /^`GAP-demo\/pump-PR-7/);
+  assert.deepEqual(ruleCheck([], []), { changes: [], more: 0 });
+});
+
+test('ruleCheck caps changes and gaps', async () => {
+  const { ruleCheck } = await import('./auditor.js');
+  const rows = [];
+  for (let i = 0; i < 25; i++) rows.push({ id: `PR-${i}`, kind: 'change' }, { id: `G-${i}`, kind: 'open gap', change: `PR-${i}`, riskControl: 'P-1', text: 't' });
+  for (let j = 0; j < 12; j++) rows.push({ id: `G-0-${j}`, kind: 'open gap', change: 'PR-0', riskControl: 'P-1', text: 't' });
+  const r = ruleCheck([], rows);
+  assert.equal(r.changes.length, 20);
+  assert.equal(r.more, 5);
+  const pr0 = ruleCheck(['PR-0'], rows.filter((x) => x.id.startsWith('G-0') || x.id === 'PR-0')).changes[0];
+  assert.equal(pr0.openGaps.length, 10);
+  assert.equal(pr0.moreGaps, 3);
+});
+
+test('auditResult carries the rule check, also for a partial run; failed claims do not count as cited', () => {
+  const rows = [{ id: 'PR-112', kind: 'change', label: 'ai-authored' }, { id: 'G1', kind: 'open gap', change: 'PR-112', riskControl: 'PROV-2', text: 't' }];
+  const run = { status: 'done', answer: { claims: [{ text: 'PR-112 is AI-written.', cites: ['c1:PR-112'] }, { text: 'Could not read G1.', cites: ['c2:G1'], failed: true }] } };
+  const r = auditResult(run, () => null, rows);
+  assert.equal(r.ruleCheck.changes[0].openGaps[0].cited, false);
+  const partial = auditResult({ ...run, status: 'stopped', reason: 'step budget' }, () => null, rows);
+  assert.equal(partial.status, 'partial');
+  assert.match(partial.note, /rule check below still covers/);
+  assert.equal(partial.ruleCheck.changes.length, 1);
+  assert.deepEqual(auditResult(run).ruleCheck, { changes: [], more: 0 }); // no rows, no check
+});
