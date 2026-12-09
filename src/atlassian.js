@@ -57,7 +57,11 @@ export function addComment(client, issueKey, parts) {
     version: 1,
     content: parts.map((p) => ({
       type: 'paragraph',
-      content: p.map((x) => (typeof x === 'string' ? { type: 'text', text: x } : { type: 'text', text: x.text, marks: [{ type: 'link', attrs: { href: x.href } }] })),
+      content: p.map((x) => {
+        if (typeof x === 'string') return { type: 'text', text: x };
+        if (x.mention) return { type: 'mention', attrs: { id: x.mention } }; // Jira shows the name and notifies
+        return { type: 'text', text: x.text, marks: [{ type: 'link', attrs: { href: x.href } }] };
+      }),
     })),
   };
   return jira(client, route`/rest/api/3/issue/${issueKey}/comment`, { body: { body } });

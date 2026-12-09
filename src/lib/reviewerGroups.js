@@ -29,3 +29,11 @@ export function parseReviewerGroups(input, existing = {}) {
   }
   return { groups, rejected };
 }
+
+export const isAccountId = (s) => ACCOUNT_ID.test(String(s ?? ''));
+
+// Comment parts for a list of reviewers: account IDs become Jira mentions, so the person is named and
+// notified; emails stay text. -> ['a@x.com', ', ', { mention: '557058:…' }]
+export function reviewerParts(reviewers) {
+  return (reviewers ?? []).flatMap((r, i) => [...(i ? [', '] : []), isAccountId(r) ? { mention: r } : String(r)]);
+}

@@ -6,6 +6,7 @@ import { kvs } from '@forge/kvs';
 import { createLlm, MODELS } from '@codegeist/llm';
 import { asUser, route, confluence } from './atlassian.js';
 import { keepCited } from './lib/provenance.js';
+import { isAccountId } from './lib/reviewerGroups.js';
 import { historySource } from './data.js';
 import { dailyCap } from './lib/cap.js';
 import { linkOf } from './lib/links.js';
@@ -135,7 +136,8 @@ export function recordBody({ summary, rows, release, narrative, projectKey }) {
     `<h2>Open verification gaps</h2>`,
     gapRows.length ? table(['ID', 'Change', 'Risk control', 'What is missing'], gapRows.map((g) => [esc(g.id), esc(g.change), esc(g.riskControl), esc(g.text)])) : '<p>None.</p>',
     `<h2>Reviewer groups</h2>`,
-    table(['Risk class', 'Qualified reviewers'], Object.entries(summary.config.reviewerGroups ?? {}).map(([k, v]) => [esc(`Class ${k}`), esc(v.join(', '))])),
+    // Account IDs render as the person's name in Confluence (a user link); emails stay text.
+    table(['Risk class', 'Qualified reviewers'], Object.entries(summary.config.reviewerGroups ?? {}).map(([k, v]) => [esc(`Class ${k}`), v.map((r) => (isAccountId(r) ? `<ac:link><ri:user ri:account-id="${esc(r)}" /></ac:link>` : esc(r))).join(', ')])),
     `<h2>Sign-off</h2><p>Signed off in Provenance. On sign-off Provenance stores this page's version and a SHA-256 of its body; any later edit shows as "changed since sign-off".</p>`,
   ].join('');
 }

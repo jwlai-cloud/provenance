@@ -10,6 +10,7 @@
 
 import { label as labelChange, latestRun } from '../lib/provenance.js';
 import { diffFreshness } from '../lib/diff.js';
+import { reviewerParts } from '../lib/reviewerGroups.js';
 
 const RULE =
   'An AI-authored, AI-assisted or unknown change on a risk control needs all three: (1) approval by a human who did not run the agent, (2) a linked test that passed after the change merged, (3) an approver in the reviewer group for the risk class.';
@@ -359,7 +360,7 @@ export function makeTools(deps) {
         commentId: (
           await deps.addComment(key, [
             [`Provenance asks for a Class ${cls} review of ${id}.`],
-            [`Qualified reviewers: ${reviewers.join(', ')}. Please review and approve the pull request, or record why not.`],
+            ['Qualified reviewers: ', ...reviewerParts(reviewers), '. Please review and approve the pull request, or record why not.'],
           ])
         ).id,
       }));
