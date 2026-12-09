@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { asApp, route, jira, getProjectProperty, setProjectProperty, addComment } from './atlassian.js';
 import { evaluate, label, coverage, latestRun } from './lib/provenance.js';
+import { inProject } from './lib/access.js';
 
 export const HISTORY = 'provenance-history';
 export const CONFIG = 'provenance-config';
@@ -60,8 +61,11 @@ export async function trace(key, loaded) {
   const base = await siteUrl();
   const url = (k) => `${base}/browse/${k}`;
 
+  // Only links inside this project: the trace is read as the app, and the person asking was checked
+  // against this project only (#81). A project's history only covers its own work items anyway.
+  const own = inProject(issue.projectKey);
   let rcKeys = [];
-  if (issue.type === TYPES.requirement) rcKeys = issue.links.filter((l) => l.type === TYPES.riskControl).map((l) => l.key);
+  if (issue.type === TYPES.requirement) rcKeys = issue.links.filter((l) => l.type === TYPES.riskControl && own(l)).map((l) => l.key);
   if (issue.type === TYPES.riskControl) rcKeys = [issue.key];
   const rcIssues = await Promise.all(rcKeys.map((k) => (k === issue.key ? issue : getIssue(k))));
   const riskControls = rcIssues.map((rc) => ({
@@ -69,13 +73,13 @@ export async function trace(key, loaded) {
     summary: rc.summary,
     url: url(rc.key),
     riskClass: riskClassOf(rc.labels),
-    testKeys: rc.links.filter((l) => l.type === TYPES.test).map((l) => l.key),
+    testKeys: rc.links.filter((l) => l.type === TYPES.test && own(l)).map((l) => l.key),
     tests: rc.links
-      .filter((l) => l.type === TYPES.test)
+      .filter((l) => l.type === TYPES.test && own(l))
       .map((t) => ({ key: t.key, summary: t.summary, url: url(t.key), latestRun: latestRun(t.key, history.testRuns) ?? null })),
   }));
 
-  const requirementKey = issue.type === TYPES.riskControl ? issue.links.find((l) => l.type === TYPES.requirement)?.key ?? issue.key : issue.key;
+  const requirementKey = issue.type === TYPES.riskControl ? issue.links.find((l) => l.type === TYPES.requirement && own(l))?.key ?? issue.key : issue.key;
   const { changes, gaps } = evaluate({ requirement: { key: issue.key }, riskControls, history, reviewerGroups: config.reviewerGroups });
   const full = changes.map((c) => {
     const raw = history.changes.find((x) => x.id === c.id);
