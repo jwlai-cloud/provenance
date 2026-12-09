@@ -238,7 +238,7 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - Checked on dev (2.95.0): signing off the release 2.2 record works ("Release 2.2 signed off, page version 8").
 
 ## 2026-12-09 — "no" needs the whole diff (#77, Fable review S6)
-- `record_safety_call` refuses "no" when `get_diff` left lines out or the stored Bitbucket diff was cut: "no" is a claim about the whole diff. "Yes" still needs only a shown changed line. The tool description and the Evidence agent's prompt say so.
+- `record_safety_call` refuses "no" when `get_diff` left lines out, shortened a long line, or the stored Bitbucket diff was cut: "no" is a claim about the whole diff. "Yes" still needs only a shown changed line. The tool description and the Evidence agent's prompt say so.
 - `get_diff` shows changed lines before context when not everything fits, so a change late in a long diff is still seen; the shown lines stay in diff order.
 - `get_change` no longer says the diff "is not available yet" or returns `diff: null`; it points to `get_diff`.
 - Not checked live (no paid runs); covered by tool tests, including 25 context lines before the one changed line.

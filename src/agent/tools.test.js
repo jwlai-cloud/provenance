@@ -305,3 +305,19 @@ test('get_change points to get_diff instead of saying the diff is not available'
   assert.equal('diff' in r, false);
   assert.match(makeTools(fakeDeps()).get_change.description, /use get_diff/);
 });
+
+test('safety call: "no" is refused when a shown line was shortened, or when only changed lines fit (#77)', async () => {
+  const { HISTORY: H, withKeys: wk } = await import('../lib/sample.js');
+  const keys = { REQ_TUBE: 'PROV-1', RC_TUBE: 'PROV-2', TEST_TUBE: 'PROV-3', REQ_BATTERY: 'PROV-4', RC_BATTERY: 'PROV-5', TEST_BATTERY: 'PROV-6', REQ_HISTORY: 'PROV-7' };
+  const h = wk(H, keys);
+  const run = { ...ctx(), input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' } };
+  const withDiff = (lines) => makeTools(makeFakes({ history: { ...h, changes: h.changes.map((c) => (c.id === 'PR-112' ? { ...c, diff: [{ path: 'a.c', lines }] } : c)) }, config, graph }));
+  const long = withDiff([['+', 1, `x = 1; // ${'y'.repeat(200)} motor_stop disabled`]]);
+  await assert.rejects(long.record_safety_call.run({ changeId: 'PR-112', riskControl: 'PROV-2', touches: 'no', lineIds: ['PR-112:a.c:+1'], reason: 'r' }, run), /1 long lines shortened/);
+  const many = withDiff(Array.from({ length: 25 }, (_, i) => ['+', i + 1, `l${i}`]));
+  const r = await many.get_diff.run({ changeId: 'PR-112' }, ctx());
+  assert.equal(r.files[0].lines.length, 20);
+  assert.equal(r.files[0].lines.every((l) => l.kind === '+'), true);
+  assert.equal('cut' in r.files[0].lines[0], false); // the internal flag is not shown to the model
+  await assert.rejects(many.record_safety_call.run({ changeId: 'PR-112', riskControl: 'PROV-2', touches: 'no', lineIds: ['PR-112:a.c:+1'], reason: 'r' }, run), /5 lines left out/);
+});

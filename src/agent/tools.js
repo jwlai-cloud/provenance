@@ -243,13 +243,13 @@ export function makeTools(deps) {
     }
     const all = diff.flatMap((f) => {
       const path = trim(f.path, 60);
-      return (f.lines ?? []).map(([kind, n, text]) => ({ id: `${id}:${path}:${kind}${n}`, path, kind, n, text: trim(text, 100) }));
+      return (f.lines ?? []).map(([kind, n, text]) => ({ id: `${id}:${path}:${kind}${n}`, path, kind, n, text: trim(text, 100), cut: String(text ?? '').length > 100 }));
     });
     // Changed lines first: if not everything fits, the agent sees what changed, then context (#77).
     const changed = all.filter((l) => l.kind !== '=');
     const keep = new Set([...changed.slice(0, MAX_DIFF_LINES), ...all.filter((l) => l.kind === '=').slice(0, Math.max(0, MAX_DIFF_LINES - changed.length))]);
     const shown = all.filter((l) => keep.has(l)); // back in diff order
-    return { id, change: c, shown, truncated: all.length - shown.length, hasDiff: all.length > 0, about };
+    return { id, change: c, shown, truncated: all.length - shown.length, linesCut: shown.filter((l) => l.cut).length, hasDiff: all.length > 0, about };
   };
 
   const get_diff = {
@@ -290,7 +290,7 @@ export function makeTools(deps) {
       ['changeId', 'riskControl', 'touches', 'lineIds', 'reason'],
     ),
     async run({ changeId, riskControl, touches, lineIds, reason }, ctx) {
-      const { id, change, shown, hasDiff, truncated, about } = await diffOf(changeId, null, ctx);
+      const { id, change, shown, hasDiff, truncated, linesCut, about } = await diffOf(changeId, null, ctx);
       if (ctx?.input?.changeId && id !== ctx.input.changeId) throw new Error(`This run is about ${ctx.input.changeId}, not ${id}.`);
       const rc = inScope(riskControl, ctx);
       const requirement = ctx?.input?.requirementKey;
@@ -303,7 +303,10 @@ export function makeTools(deps) {
       if (!hasDiff && touches !== 'unclear') throw new Error(`${id} has no stored diff, so the call can only be unclear.`);
       if (touches !== 'unclear' && !lineIds.some((l) => byId.get(l).kind !== '=')) throw new Error("Give at least one changed ('+' or '-') line that shows it.");
       // "No" is a claim about the whole diff: only when every line was shown and nothing was cut (#77).
-      if (touches === 'no' && (truncated > 0 || about.diffCut)) throw new Error(`Only part of ${id}'s diff was shown${truncated > 0 ? ` (${truncated} lines left out)` : ' (the stored diff was cut)'}, so it can't be called "no". Use unclear, or yes if a shown line touches it.`);
+      if (touches === 'no' && (truncated > 0 || linesCut > 0 || about.diffCut)) {
+        const why = truncated > 0 ? `${truncated} lines left out` : linesCut > 0 ? `${linesCut} long lines shortened` : 'the stored diff was cut';
+        throw new Error(`Only part of ${id}'s diff was shown (${why}), so it can't be called "no". Use unclear, or yes if a shown line touches it.`);
+      }
       // No citation token of its own: a claim about the call must cite the diff lines that show it.
       return { changeId: id, riskControl: rc, touches, lineIds, reason, recorded: true };
     },
