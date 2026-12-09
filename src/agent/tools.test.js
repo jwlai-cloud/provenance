@@ -265,3 +265,43 @@ test('write prechecks never write and give the same answer when run twice', asyn
     assert.equal(await tools[tool].precheck(args, run), first, tool);
   }
 });
+
+test('safety call: "no" is refused unless the whole diff was shown; changed lines come first (#77)', async () => {
+  const { HISTORY: H, withKeys: wk } = await import('../lib/sample.js');
+  const keys = { REQ_TUBE: 'PROV-1', RC_TUBE: 'PROV-2', TEST_TUBE: 'PROV-3', REQ_BATTERY: 'PROV-4', RC_BATTERY: 'PROV-5', TEST_BATTERY: 'PROV-6', REQ_HISTORY: 'PROV-7' };
+  const h = wk(H, keys);
+  // 25 context lines, then the one changed line that matters: it must still be shown.
+  const lines = [...Array.from({ length: 25 }, (_, i) => ['=', i + 1, `ctx ${i}`]), ['+', 26, 'motor_stop_disabled = 1;']];
+  const big = { ...h, changes: h.changes.map((c) => (c.id === 'PR-112' ? { ...c, diff: [{ path: 'a.c', lines }] } : c)) };
+  const tools = makeTools(makeFakes({ history: big, config, graph }));
+  const r = await tools.get_diff.run({ changeId: 'PR-112' }, ctx());
+  const shown = r.files[0].lines;
+  assert.equal(shown.length, 20);
+  assert.ok(shown.some((l) => l.id === 'PR-112:a.c:+26'), 'the changed line is shown even after 25 context lines');
+  assert.deepEqual(shown.map((l) => l.n), [...shown.map((l) => l.n)].sort((a, b) => a - b)); // still in diff order
+  assert.equal(r.linesNotShown, 6);
+  const run = { ...ctx(), input: { changeId: 'PR-112', requirementKey: 'PROV-1', projectKey: 'PROV' } };
+  const call = (touches) => tools.record_safety_call.run({ changeId: 'PR-112', riskControl: 'PROV-2', touches, lineIds: ['PR-112:a.c:+26'], reason: 'r' }, run);
+  await assert.rejects(call('no'), /Only part of PR-112's diff was shown \(6 lines left out\)/);
+  assert.equal((await call('yes')).recorded, true); // a shown line that touches it is enough for yes
+  // The sample diff fits: "no" is accepted there.
+  const small = makeTools(makeFakes({ history: h, config, graph }));
+  assert.equal((await small.record_safety_call.run({ changeId: 'PR-112', riskControl: 'PROV-2', touches: 'no', lineIds: ['PR-112:firmware/occlusion.c:+39'], reason: 'r' }, run)).recorded, true);
+});
+
+test('safety call: "no" is refused when the stored Bitbucket diff was cut (#77)', async () => {
+  const { HISTORY: H, withKeys: wk } = await import('../lib/sample.js');
+  const keys = { REQ_TUBE: 'PROV-1', RC_TUBE: 'PROV-2', TEST_TUBE: 'PROV-3', REQ_BATTERY: 'PROV-4', RC_BATTERY: 'PROV-5', TEST_BATTERY: 'PROV-6', REQ_HISTORY: 'PROV-7' };
+  const h = wk(H, keys);
+  const bb = { id: 'ws/r-PR-4', origin: 'bitbucket', title: 'x', issueKeys: ['PROV-2'], commits: [{ sha: 'bbbbbbb2222', date: '2026-11-02T00:00:00Z' }], approvals: [] };
+  const diffs = { 'ws/r-PR-4': { files: [{ path: 'a.c', lines: [['+', 1, 'x']] }], truncated: true, paths: ['a.c', 'b.c'], commit: 'bbbbbbb2222' } };
+  const t = makeTools(makeFakes({ history: { ...h, changes: [...h.changes, bb] }, config, graph, diffs }));
+  const run = { ...ctx(), input: { changeId: 'ws/r-PR-4', requirementKey: 'PROV-1', projectKey: 'PROV' } };
+  await assert.rejects(t.record_safety_call.run({ changeId: 'ws/r-PR-4', riskControl: 'PROV-2', touches: 'no', lineIds: ['ws/r-PR-4:a.c:+1'], reason: 'r' }, run), /the stored diff was cut/);
+});
+
+test('get_change points to get_diff instead of saying the diff is not available', async () => {
+  const r = await makeTools(fakeDeps()).get_change.run({ changeId: 'PR-112' }, ctx());
+  assert.equal('diff' in r, false);
+  assert.match(makeTools(fakeDeps()).get_change.description, /use get_diff/);
+});
