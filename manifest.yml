@@ -262,6 +262,14 @@ permissions:
 app:
   runtime:
     name: nodejs22.x
+  # Required for rovo:skill from 5 Jan 2027 (forge lint warned until this was added).
+  rovo:
+    tag: prov # 8 characters at most
+    description: "Prove how AI-written code was checked: trace regulated requirements to changes, approvals and tests"
+    keywords:
+      - ai-attribution
+      - change-control
+      - audit-evidence
   # One installation shared by Jira (required) and Confluence (optional): Rovo lists Audit Prep once (ADR 0007).
   compatibility:
     jira:
