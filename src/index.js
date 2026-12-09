@@ -7,6 +7,7 @@ import { loadProject, saveHistory, saveConfig, syncGaps, trace, getIssue, projec
 import { demoSetup, demoIssues, demoHistory, PROJECT_KEY, VALIDATOR_KEY } from './demo.js';
 import { withLinks } from './lib/links.js';
 import { signedCopy, signedBodyKey } from './lib/signed.js';
+import { recordStatus as recordStatusOf } from './lib/recordStatus.js';
 import { isProjectAdmin, isJiraAdmin, supersede } from './lib/permissions.js';
 import { evidenceRows, writeNarrative, answerQuestion, recordBody, ensureSpace, upsertPage, getPage, sha256 } from './record.js';
 import { DEMO_FIX_APPROVAL } from './lib/sample.js';
@@ -65,24 +66,8 @@ async function whoAmI() {
 }
 
 // "Changed since sign-off" (ADR 0003): compare the stored version and hash with the live page.
-async function recordStatus(config) {
-  const out = [];
-  for (const [release, rec] of Object.entries(config.records ?? {})) {
-    const so = config.signoffs?.[release];
-    let changed = null;
-    let error = null;
-    if (so) {
-      try {
-        const page = await getPage(so.pageId);
-        changed = page.version !== so.version || sha256(page.storage) !== so.sha256;
-      } catch (e) {
-        error = e.message;
-      }
-    }
-    out.push({ release, ...rec, signoff: so ?? null, changedSinceSignoff: changed, error });
-  }
-  return out;
-}
+// Sign-off state per record: src/lib/recordStatus.js (#70).
+const recordStatus = (config) => recordStatusOf(config, { getPage, hash: sha256 });
 
 // ---------- Issue panel ----------
 
@@ -97,7 +82,7 @@ resolver.define('getPanel', async ({ context }) => {
   }
   if (![TYPES.requirement, TYPES.riskControl].includes(issue.type)) return { kind: 'other', issue };
   const t = await trace(key, { history, config });
-  const records = issue.type === TYPES.requirement ? await recordStatus(config).catch(() => []) : [];
+  const records = issue.type === TYPES.requirement ? await recordStatus(config).catch((e) => (console.warn(`record status failed: ${e.message}`), [])) : [];
   const evidence = issue.type === TYPES.requirement ? await evidenceView(key).catch((e) => (console.warn(`evidence view ${key}: ${e.message}`), null)) : null;
   return { kind: 'trace', ...t, records, isDemo, demoFix: isDemo ? DEMO_FIX_APPROVAL.changeId : null, evidence };
 });
@@ -205,7 +190,7 @@ resolver.define('getProject', async ({ payload }) => {
     gaps: s.traces.flatMap((t) => t.gaps.map((g) => ({ ...g, requirement: t.issue.key }))),
     requirements: s.traces.map((t) => ({ key: t.issue.key, summary: t.issue.summary, url: t.issue.url, status: t.issue.status, gaps: t.gaps.length })),
     releases: [...new Set(s.history.changes.map((c) => c.release).filter(Boolean))].sort(),
-    records: await recordStatus(s.config).catch(() => []),
+    records: await recordStatus(s.config).catch((e) => (console.warn(`record status failed: ${e.message}`), [])),
     historySource: historySource(s.history),
   };
 });

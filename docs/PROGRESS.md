@@ -212,6 +212,12 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - Checked on dev (2.77.0) at zero model cost, with `LLM_DAILY_CAP=0`: the demo question in Rovo started an auditor run, its step ran in the shared consumer and stopped at the cap, and the answer fell back to the one-call mode (itself at the cap, so the rule-based summary). The variable was then removed. Re-checked after the review fixes (2.79.0, cap 0): Rovo said the answer came from the rule-based summary because the daily cap was reached; cap removed again (2.80.0).
 - Not checked: a real model answer from the agent loop. That is the live eval at the 16 Dec run.
 
+## 2026-12-09 — "could not verify" for an unreadable signed page (#70, Fable review S2)
+- A sign-off now has four states (`src/lib/signoffState.js`, tested): not signed off, unchanged, changed, and could not verify. A signed page that can't be read shows "signed off by …, but the page could not be read to verify it" on the Provenance page and the panel, never "unchanged". Both screens use the same label function, and an older server reply without the state is not taken as unchanged.
+- The record list no longer hides its own errors: a failure is logged. That surfaced a missing import during this change, which had emptied the list on dev; a test now checks the import.
+- `recordStatus` moved to `src/lib/recordStatus.js` with the page read passed in, so the could-not-verify path is tested with a page that fails to load or comes back without a body.
+- Checked on dev (2.90.0): the Provenance page and the PROV-1 panel both show "signed off by …, unchanged" for releases 2.2 and 2.3. The could-not-verify state is tested, not seen on the site (it needs a signed page that can't be read).
+
 ## 2026-12-09 — permission checks on writes (#68, Fable review S1)
 - Every resolver that changes evidence now checks the signed-in user first (`mypermissions`, as the user): project admin or Jira admin for recording a test run, the demo approval, reviewer groups, generating and finishing a record, and sign-off; Jira admin for the demo loader. The rule is `src/lib/permissions.js`; a test reads `index.js` and fails if a resolver that writes has no check, or checks after writing.
 - Starting the Evidence agent from the panel also needs a project admin (it spends model calls). Connecting a repository checks Jira admin in the resolver as well as in `bitbucketSetup`. A failed permission check refuses with a plain message.
