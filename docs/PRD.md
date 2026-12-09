@@ -1,6 +1,6 @@
 # Provenance PRD
 
-Prove how AI-written code was checked, before the auditor asks.
+Show how AI-written code was checked, before the auditor asks.
 
 - **Category:** Apps for Specialized Industries (medical device software first; SOX and DORA change management as the fallback framing)
 - **Bonus:** Best Agents (Rovo)
@@ -8,7 +8,7 @@ Prove how AI-written code was checked, before the auditor asks.
 
 ## Pitch
 
-Regulated software teams now ship code written by Rovo Dev, Copilot, Claude Code and Cursor. Branch rules make sure someone approved it. They cannot show an auditor which code was AI-written, or prove that AI-written code touching a safety function got the extra checking it needs: an independent qualified reviewer and a passing test. Jira history doesn't help either; it records agent edits under the human who started the agent. Provenance labels every change, holds AI-written safety-related code to a higher bar before a requirement can be marked "Verified", and answers auditor questions with evidence.
+Regulated software teams now ship code written by Rovo Dev, Copilot, Claude Code and Cursor. Branch rules make sure someone approved it. They cannot show an auditor which code was AI-written, or show that AI-written code touching a safety function got the extra checking it needs: an independent qualified reviewer and a passing test. Jira history doesn't help either; it records agent edits under the human who started the agent. Provenance labels every change, holds AI-written safety-related code to a higher bar before a requirement can be marked "Verified", and answers auditor questions with evidence.
 
 ## Why now (research, 2026-11-11)
 

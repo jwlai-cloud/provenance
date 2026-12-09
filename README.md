@@ -1,6 +1,6 @@
 # Provenance
 
-Prove how AI-written code was checked, before the auditor asks.
+Show how AI-written code was checked, before the auditor asks.
 
 Provenance labels every code change linked to a requirement as human, AI-assisted, AI-authored or unknown, and shows which evidence set the label. AI-written or unknown changes on a risk control need three things before the requirement can be marked "Verified": approval by a human who did not run the agent, a linked test that passed after the merge, and a reviewer qualified for the risk class. See `docs/PRD.md` and `docs/adr/`.
 
@@ -49,7 +49,7 @@ Provenance reads Bitbucket through a webhook. Only events after you add it are s
 1. On **Apps → Provenance**, type the repository as `workspace/repository` and click **Connect repository** (Jira admins only). It shows a URL and a secret for that repository.
 2. In Bitbucket, open the repository, then **Repository settings → Webhooks → Add webhook**. Paste the URL and the secret.
 3. Choose these triggers: Repository push, and Pull request Created, Updated, Approved, Approval removed and Merged.
-4. Name a work item key (for example `PROV-2`) in the pull request title, its branch or a commit message. A pull request belongs to a release only when it targets a branch named `release/<version>` or `release-<version>` (for example `release/2.3`). Pull requests to other branches, such as `main`, show in the panel, the traces and Audit Prep, but in no release record. To show AI help, add a trailer to the commit message, for example `Co-Authored-By: Claude <noreply@anthropic.com>`.
+4. Name a work item key (for example `PROV-2`) in the pull request title, its branch or a commit message. A pull request belongs to a release only when it targets a branch whose name starts with `release/`, `release-`, `releases/` or `releases-`, in any case (for example `release/2.3`). Pull requests to other branches, such as `main`, have no release: they show in the panel, the traces and Audit Prep questions that name no release, but not in a release record or in answers about a release. To show AI help, add a trailer to the commit message, for example `Co-Authored-By: Claude <noreply@anthropic.com>`.
 
 Connecting a repository needs step 2 done first, and work item keys must be in project PROV.
 
@@ -94,7 +94,7 @@ forge logs -e development --since 15m
 
 - A scope change is a major version. Add `--approve MAJOR_VERSION_RULE` to `forge deploy`, then upgrade both installs.
 - Every model call costs money; there is no free allowance. The cap is 50 calls per install per day, shared by the record summary, Audit Prep's answers and the Evidence agent (`src/lib/cap.js`). At the cap the record uses a plain summary, and an agent run stops with "daily cap reached". To change it, set the Forge variable `LLM_DAILY_CAP` and deploy again, for example `forge variables set -e development LLM_DAILY_CAP 0`. It must be a whole number from 0 to 1000; when it is unset or not valid, the cap is 50. 0 turns model calls off, but a record summary already in the cache is still shown.
-- Auditor mode answers through the Auditor agent, a multi-step run over the read tools: up to 6 model calls per question, from the same daily cap. It falls back to the one-call answer (one model call over the same evidence rows) when the agent can't start, or when its run ends without a cited answer (for example at the daily cap). A run that is slow or queued is not a fallback: Rovo is told to ask again with `check_audit_answer`, at most 3 times. The answer says which path made it ("via": "agent" or "one call", with a note why). Set the Forge variable `AUDIT_ANSWER_MODE` to `single` to always use the one-call answer: faster, and the safer choice for a demo if the Auditor agent's live eval is not green.
+- Auditor mode answers through the Auditor agent, a multi-step run over the read tools: up to 6 model calls per question, from the same daily cap. It falls back to the one-call answer (one model call over the same evidence rows, or a rule-based summary when the model can't run, for example at the daily cap) when the agent can't start, or when its run ends without a cited answer. If that happens late in the request, Rovo gets the fallback on its next `check_audit_answer`. A run that is slow or queued is not a fallback: Rovo is told to ask again with `check_audit_answer`; the prompt asks it to check at most 3 times. The answer says which path made it ("via": "agent" or "one call"); a fallback also has a note saying why. Set the Forge variable `AUDIT_ANSWER_MODE` to `single` to always use the one-call answer: faster, and the safer choice for a demo if the Auditor agent's live eval is not green.
 - `npm test` also replays 13 Evidence agent and 10 Auditor agent scenarios for the Evidence agent, using saved model replies, so it costs nothing. The paid run against the real model happens once per sprint.
 - `vendor/llm` and `vendor/agent` are copies of the model wrapper and the agent runtime shared by our four apps. Their source is in the team hub repo; do not edit the copies here.
 

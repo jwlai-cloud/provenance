@@ -23,4 +23,4 @@ We could enforce it at merge with `bitbucket:mergeCheck`, but Tenure already gat
 ## Consequences
 
 - Works on every Jira site, including judges', with no Bitbucket plan dependency.
-- Gaps can still be merged; they are caught before verification and release, which is where the regulated record is signed.
+- Gaps can still be merged; they are caught before verification and release, which is where the regulated record is signed off.
