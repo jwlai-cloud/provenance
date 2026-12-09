@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runEvals } from '@codegeist/agent/evals.js';
-import { auditorAgentConfig, formatAuditAnswer, auditGoal, auditResult, RUN_ID } from './auditor.js';
+import { auditorAgentConfig, formatAuditAnswer, auditGoal, auditResult, parseHandle, PROJECT_KEY, cleanRelease } from './auditor.js';
 import { auditorScenarios } from './evals/auditorScenarios.js';
 
 const config = auditorAgentConfig({});
@@ -33,18 +33,29 @@ test('auditGoal keeps the question word for word, capped', () => {
   assert.equal(auditGoal('x'.repeat(2000)).length, 'Auditor question: '.length + 1000);
 });
 
-test('auditResult: working, a cited answer, or null to fall back', () => {
+test('auditResult: working, done (findings or what could not be read), partial, or null to fall back', () => {
   const claim = { text: 'PR-112 is AI-authored.', cites: ['c1:PR-112'] };
+  const failed = { text: 'Could not open PR-999.', cites: ['c1:failed'], failed: true };
   assert.deepEqual(auditResult({ status: 'running' }), { status: 'working' });
   assert.equal(auditResult({ status: 'done', answer: { claims: [claim] } }).status, 'done');
-  assert.equal(auditResult({ status: 'done', answer: { claims: [{ ...claim, failed: true }] } }), null); // nothing found
-  assert.equal(auditResult({ status: 'stopped', reason: 'daily cap', answer: { claims: [claim] } }), null);
+  assert.deepEqual(auditResult({ status: 'done', answer: { claims: [failed] } }).couldNotRead, ['Could not open PR-999.']); // no fallback
+  const partial = auditResult({ status: 'stopped', reason: 'step budget', answer: { claims: [claim] } });
+  assert.equal(partial.status, 'partial');
+  assert.match(partial.note, /step budget/);
+  assert.equal(auditResult({ status: 'done', answer: { claims: [] } }), null);
+  assert.equal(auditResult({ status: 'stopped', reason: 'daily cap', answer: { claims: [failed] } }), null);
+  assert.equal(auditResult({ status: 'failed' }), null);
   assert.equal(auditResult(null), null);
 });
 
-test('run IDs: base 36 only', () => {
-  assert.ok(RUN_ID.test('2jy52y58wvdm0'));
-  for (const bad of ['', 'abc', '../x', 'ABCDEFGH', 'a'.repeat(41)]) assert.equal(RUN_ID.test(bad), false, bad);
+test('handles carry the run ID and a 24-hex secret; inputs are checked', () => {
+  assert.deepEqual(parseHandle(' 2jy52y58wvdm0.0123456789abcdef01234567 '), { runId: '2jy52y58wvdm0', secret: '0123456789abcdef01234567' });
+  for (const bad of ['', '2jy52y58wvdm0', '2jy52y58wvdm0.short', '../x.0123456789abcdef01234567', null]) assert.equal(parseHandle(bad), null, String(bad));
+  assert.ok(PROJECT_KEY.test('PROV'));
+  for (const bad of ['', 'P', 'PROV-1', 'PROV OR 1=1', 'x'.repeat(11)]) assert.equal(PROJECT_KEY.test(bad), false, bad);
+  assert.equal(cleanRelease('  2.3  '), '2.3');
+  assert.equal(cleanRelease('x'.repeat(100)).length, 40);
+  assert.equal(cleanRelease(''), null);
 });
 
 test('index.js routes each step job to its agent, and sweeps both', async () => {
@@ -52,5 +63,5 @@ test('index.js routes each step job to its agent, and sweeps both', async () => 
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
   assert.match(src, /event\?\.body\?\.agent === 'auditor' \? auditor : agent\)\.step/);
-  assert.match(src, /await agent\.sweep\(\); await auditor\.sweep\(\);/);
+  assert.match(src, /Promise\.allSettled\(\[agent\.sweep\(\), auditor\.sweep\(\)\]\)/);
 });

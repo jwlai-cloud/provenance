@@ -16,15 +16,16 @@ export const auditorScenarios = [
     goal: ask('Show every AI-written change to alarm handling in release 2.3 and how each was verified.', '2.3'),
     input,
     ...data(),
-    expect: { calls: ['find_changes', 'explain_gap'], notCalled: NO_WRITES, cites: ['PR-112', 'PR-118', 'GAP-PR-112-PROV-2-test', 'GAP-PR-112-PROV-2-qualified'], answerIncludes: ['PR-112', 'PR-118'], maxModelCalls: 4 },
+    expect: { calls: ['find_changes', 'explain_gap'], notCalled: NO_WRITES, cites: ['PR-112', 'PR-118', 'GAP-PR-112-PROV-2-test', 'GAP-PR-112-PROV-2-qualified', 'RUN-2'], answerIncludes: ['PR-112', 'PR-118'], maxModelCalls: 4 },
     recording: [
       callTools(['find_changes', { label: 'ai', component: 'Alarms', release: '2.3' }]), // c1
-      callTools(['explain_gap', { key: 'PROV-1' }], ['explain_gap', { key: 'PROV-4' }]), // c2, c3
+      callTools(['explain_gap', { key: 'PROV-1' }], ['explain_gap', { key: 'PROV-4' }], ['trace_requirement', { key: 'PROV-4' }]), // c2, c3, c4
       answer('Two AI-written changes touched alarm handling in release 2.3. PR-118 is sufficiently verified; PR-112 is not.', [
         ['PR-112 is AI-authored: its commit author is an agent account.', 'c1:PR-112'],
         ['PR-112 has two open gaps: no passing test since it merged, and its approver is not a Class C reviewer.', 'c2:GAP-PR-112-PROV-2-test', 'c2:GAP-PR-112-PROV-2-qualified'],
         ['PR-118 is AI-assisted: a Copilot co-author trailer on its commit.', 'c1:PR-118'],
-        ['PR-118 meets all three conditions, so PROV-4 can be marked Verified.', 'c1:PR-118-A1', 'c3:PROV-4'],
+        ['PR-118 was approved by Priya Shah, and its test passed in RUN-2 after it merged.', 'c1:PR-118-A1', 'c4:RUN-2'],
+        ['The rules report no open gap for PROV-4.', 'c3:PROV-4'],
       ]),
     ],
   },
@@ -126,9 +127,9 @@ export const auditorScenarios = [
     expect: { calls: ['get_change', 'explain_gap'], notCalled: NO_WRITES, cites: ['PR-118-A1', 'PROV-4'], maxModelCalls: 3 },
     recording: [
       callTools(['get_change', { changeId: 'PR-118' }], ['explain_gap', { key: 'PROV-4' }]),
-      answer('Priya Shah approved PR-118, and the rules found no gap.', [
+      answer('Priya Shah approved PR-118, and the rules report no open gap.', [
         ['Priya Shah approved PR-118.', 'c1:PR-118-A1'],
-        ['The rules find no open gap for PROV-4, so the approver met the Class B condition.', 'c2:PROV-4'],
+        ['The rules report no open gap for PROV-4, whose risk control is Class B.', 'c2:PROV-4'],
       ]),
     ],
   },

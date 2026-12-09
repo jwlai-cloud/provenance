@@ -107,7 +107,7 @@ modules:
       name: Answer auditor question
       function: action-answer
       actionVerb: GET
-      description: Auditor mode. Answer an auditor's question from stored evidence with the Auditor agent, which reads the evidence in several steps. Returns only claims that cite evidence row IDs, with links, or status working with a runId when the agent needs longer.
+      description: Auditor mode. Answer an auditor's question from stored evidence with the Auditor agent, which reads the evidence in several steps. Returns only claims that cite evidence row IDs, with links, or status working with a handle when the agent needs longer.
       inputs:
         question:
           title: Auditor question
@@ -130,11 +130,11 @@ modules:
       actionVerb: GET
       description: Get the answer of an Auditor agent run that answer_audit_question reported as still working.
       inputs:
-        runId:
-          title: Run ID
+        handle:
+          title: Handle
           type: string
           required: true
-          description: The runId that answer_audit_question returned.
+          description: The handle that answer_audit_question returned.
     - key: get_change
       name: Get change
       function: action-change

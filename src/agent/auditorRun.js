@@ -6,9 +6,10 @@ import { kvs } from '@forge/kvs';
 import { Queue } from '@forge/events';
 import api from '@forge/api';
 import { createAgent } from '@codegeist/agent';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { deps } from './deps.js';
 import { auditorAgentConfig, auditGoal, FINISHED } from './auditor.js';
-export { auditResult, RUN_ID } from './auditor.js';
+export { auditResult } from './auditor.js';
 import { dailyCap } from '../lib/cap.js';
 
 export const auditor = createAgent({
@@ -20,17 +21,36 @@ export const auditor = createAgent({
   dailyCap: dailyCap(), // shared with the Evidence agent and the record summary
 });
 
+const handleKey = (runId) => `audit:handle:${runId}`;
+const fallbackKey = (runId) => `audit:fallback:${runId}`;
+const DAY = { ttl: { value: 1, unit: 'DAYS' } };
+
+// -> { runId, handle, queued }. queued false: the queue push failed and the sweep starts the run later.
 export async function startAudit({ question, release, projectKey }) {
-  const { runId } = await auditor.start({ goal: auditGoal(question, release), input: { projectKey, release: release || null } });
-  return runId;
+  const { runId, queued } = await auditor.start({ goal: auditGoal(question, release), input: { projectKey, release } });
+  const secret = randomBytes(12).toString('hex');
+  await kvs.set(handleKey(runId), secret, DAY);
+  return { runId, handle: `${runId}.${secret}`, queued };
 }
+
+// The run ID of a handle, if its secret matches. Constant-time compare.
+export async function runOfHandle({ runId, secret }) {
+  const stored = await kvs.get(handleKey(runId));
+  if (typeof stored !== 'string' || stored.length !== secret.length) return null;
+  return timingSafeEqual(Buffer.from(stored), Buffer.from(secret)) ? runId : null;
+}
+
+// The one-call fallback answer is kept per run, so polling a failed run never pays for it twice.
+export const cachedFallback = (runId) => kvs.get(fallbackKey(runId));
+export const keepFallback = (runId, value) => kvs.set(fallbackKey(runId), value, DAY).catch(() => {});
 
 // Waits up to waitMs for the run to finish. Rovo action functions have 25 s in all.
 export async function waitForAudit(runId, waitMs, sleep = (ms) => new Promise((r) => setTimeout(r, ms))) {
   const until = Date.now() + waitMs;
   for (;;) {
     const run = await auditor.get(runId);
-    if (!run || FINISHED.includes(run.status) || Date.now() >= until) return run;
-    await sleep(1500);
+    const left = until - Date.now();
+    if (!run || FINISHED.includes(run.status) || left <= 0) return run;
+    await sleep(Math.min(1500, left));
   }
 }
