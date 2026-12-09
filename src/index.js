@@ -399,9 +399,9 @@ async function agentAnswer(question, payload, runId, handle, startedAt) {
   const run = await waitForAudit(runId, Math.max(0, 15_000 - (Date.now() - startedAt)));
   if (run && !FINISHED.includes(run.status)) return later('The Auditor agent is still reading the evidence. Call check_audit_answer with this handle in about 20 seconds.');
   const summary = await projectSummary(projectOf(payload));
-  const rows = evidenceRows(summary, null);
-  const byId = new Map(rows.map((r) => [r.id, r.url]));
-  const result = auditResult(run, (id) => byId.get(id) ?? null, rows);
+  const byId = new Map(evidenceRows(summary, null).map((r) => [r.id, r.url]));
+  // The rule check is scoped to the release asked about, like the one-call answer.
+  const result = auditResult(run, (id) => byId.get(id) ?? null, evidenceRows(summary, cleanRelease(payload?.release)));
   if (result) return { question, via: 'agent', handle, ...result, ruleCheckNote: RULE_CHECK_NOTE };
   const cached = await cachedFallback(runId);
   if (cached) return cached;
