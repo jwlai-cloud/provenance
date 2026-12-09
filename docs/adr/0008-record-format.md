@@ -10,7 +10,7 @@ ADR 0003 builds the change-control record as a Confluence page. The tables come 
 The record must:
 - be readable and linkable by the team while the release is open;
 - be shown to an auditor as it was at sign-off;
-- prove it is unchanged since sign-off.
+- show whether it changed since sign-off.
 
 What we know, and what we don't:
 - Confluence Cloud can export a page to PDF from the page menu. Not checked: whether it can export an older version of a page. If it can't, an export made after a later edit is not the signed record.
@@ -30,7 +30,7 @@ What we know, and what we don't:
    - Against: a second renderer that must match the page exactly, a likely new scope (major version), and an estimated day of work (a guess).
 3. **PDF built on request from the signed page version**, offered as a download on the Provenance page. Not attached, so no new scope.
    - For: the file always comes from the signed version, and there is no second stored copy.
-   - Against: the file isn't kept anywhere, so its hash proves only that it matches the signed page; there is still a second renderer to build.
+   - Against: the file isn't kept anywhere, so its hash shows only that it matches the signed-off page; there is still a second renderer to build.
 4. **Store more at sign-off now, decide the file later.** Also store the signed page body (or its rows) with the hash, so any later PDF can be built from exactly what was signed.
    - For: small change, and keeps options 2 and 3 open.
    - Against: no file yet.
@@ -41,7 +41,7 @@ What we know, and what we don't:
 Option 1 for Codegeist, plus option 4 if it's small. This is a time call, not a finding that a PDF isn't needed:
 - The judge path already shows the page, the sign-off and "changed since sign-off". A PDF adds little to a 3-minute demo.
 - Option 2 likely forces a major version and install approval close to the deadline. Option 3 avoids that, so if the advisor says auditors need a file, take option 3 first.
-- In the README and the demo, say plainly: the page is the record, the sign-off hash proves it unchanged, and a PDF built from the signed version is the next step.
+- In the README and the demo, say plainly: the page is the record, the sign-off hash shows whether it changed (Provenance detects edits; it doesn't prevent them), and a PDF built from the signed version is the next step.
 
 ## Decision
 

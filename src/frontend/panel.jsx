@@ -24,7 +24,7 @@ const Change = ({ c }) => (
       <Em>Label set by: {c.source}</Em>
     </Text>
     <Text>
-      Author {c.author} · merged {day(c.mergedAt)} · release {c.release} · approvals: {c.approvals.map((a) => `${a.name} (${day(a.at)})`).join(', ') || 'none'}
+      Author {c.author} · merged {day(c.mergedAt)} · release {c.release ?? 'none'} · approvals: {c.approvals.map((a) => `${a.name} (${day(a.at)})`).join(', ') || 'none'}
     </Text>
     {c.checks.map((k) =>
       k.ok ? (

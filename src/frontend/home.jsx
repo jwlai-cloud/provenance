@@ -158,7 +158,7 @@ const App = () => {
                   <Strong>{c.id}</Strong>
                   <Lozenge appearance={LABEL_LOOK[c.label]}>{c.label}</Lozenge>
                   <Text>
-                    {c.title} · release {c.release} · <Em>{c.source}</Em>
+                    {c.title} · release {c.release ?? 'none'} · <Em>{c.source}</Em>
                   </Text>
                 </Inline>
               </ListItem>
