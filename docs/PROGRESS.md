@@ -200,4 +200,4 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - Nothing reads the copy yet: it is there for a PDF built from the signed version, the next step only if the QA/RA advisor asks for a file.
 
 ## 2026-12-09 — scope review (#18)
-- PRD Should list reviewed against the past-winners note ("polish beats breadth"). Kept and done: the `rovo:skill` (#7) and the diff reading (#21). Kept: Auditor answers through the agent loop (#23), with the current one-call Auditor mode as fallback. Deferred to the Backlog milestone: the SOX/DORA preset (#9).
+- PRD Should list reviewed against the past-winners note ("polish beats breadth"). Kept and done: the `rovo:skill` (#7). Kept, built for the sample diffs (the judge path): the diff reading (#21); real PRs stay "unclear" until a Pipelines run is seen. Kept: Auditor answers through the agent loop (#23), falling back to the one-call Auditor mode if its live eval isn't green at the 16 Dec run. Could items: not before submit. Deferred to the Backlog milestone: the SOX/DORA preset (#9).
