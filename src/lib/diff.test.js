@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseUnifiedDiff, diffDelivery, diffFreshness, MAX_DIFF_LINES } from './diff.js';
+import { parseUnifiedDiff, diffDelivery, diffFreshness, MAX_DIFF_LINES, secretKindFor } from './diff.js';
 
 const SAMPLE = `diff --git a/firmware/occlusion.c b/firmware/occlusion.c
 index 1111111..2222222 100644
@@ -105,4 +105,30 @@ test('diffFreshness: a diff from an older commit is not current', () => {
 test('parseUnifiedDiff: a new file header ends a hunk whose header over-counted', () => {
   const r = parseUnifiedDiff(['+++ b/a.c', '@@ -1,9 +1,9 @@', '+x', 'diff --git a/b.c b/b.c', '--- a/b.c', '+++ b/b.c', '@@ -1 +1 @@', '+y'].join('\n'));
   assert.deepEqual(r.files.map((f) => [f.path, f.lines.length]), [['a.c', 1], ['b.c', 1]]);
+});
+
+test('secretKindFor: only the diff event uses the Pipelines secret', () => {
+  assert.equal(secretKindFor('provenance:diff'), 'pipelines');
+  for (const k of ['pullrequest:approved', 'pullrequest:fulfilled', 'repo:push', '', undefined, 'PROVENANCE:DIFF']) assert.equal(secretKindFor(k), 'webhook', String(k));
+});
+
+test('a body signed with the Pipelines secret is refused as a webhook event, and the reverse', async () => {
+  const { verifyDelivery } = await import('./webhook.js');
+  const { createHmac } = await import('node:crypto');
+  const sign = (secret, body) => `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
+  const secrets = { webhook: 'w-secret', pipelines: 'p-secret' };
+  const body = JSON.stringify({ repository: { full_name: 'ws/r' }, pullrequest: { id: 1 } });
+  // What onBitbucket does: the event key picks the secret that must verify.
+  const accepted = (eventKey, signedWith) => verifyDelivery(secrets[secretKindFor(eventKey)], body, sign(secrets[signedWith], body));
+  assert.equal(accepted('provenance:diff', 'pipelines'), true);
+  assert.equal(accepted('pullrequest:approved', 'webhook'), true);
+  assert.equal(accepted('pullrequest:approved', 'pipelines'), false); // a leaked Pipelines secret can't approve
+  assert.equal(accepted('provenance:diff', 'webhook'), false);
+});
+
+test('webhook.js picks the secret by event kind before verifying', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../webhook.js', import.meta.url), 'utf8');
+  assert.match(src, /kvs\.getSecret\(keyFor\[kind\]\(repo\)\)/);
+  assert.ok(src.indexOf('secretKindFor(eventKey)') < src.indexOf('verifyDelivery('));
 });

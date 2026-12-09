@@ -4,13 +4,14 @@
 #
 # It needs two repository variables (Repository settings -> Repository variables), both "Secured":
 #   PROVENANCE_URL     the web trigger URL shown by "Connect repository" on the Provenance page
-#   PROVENANCE_SECRET  the secret shown there (the same one as the webhook)
+#   PROVENANCE_SECRET  the Pipelines secret shown there (not the webhook secret: it can only sign diffs)
 # The secret never goes in this file or in a commit.
 #
 # The step signs the body with HMAC-SHA256, like Bitbucket's own webhooks. Provenance refuses anything
 # that isn't signed with the repository's secret. It keeps up to 300 diff lines (context included) per pull
 # request, and the step sends at most the first 200 KB of the diff; either cut is shown to the agent.
-# Anyone who can run pipelines in the repository can read the secret, so they are trusted, as for the webhook.
+# Anyone who can run pipelines in the repository can read this secret, so it is separate from the webhook
+# secret and is accepted only for the diff event: it can't be used to fake an approval or a merge.
 image: alpine:3.20
 
 pipelines:

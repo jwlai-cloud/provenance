@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { asUser, route, jira } from './atlassian.js';
 import { loadProject, saveHistory, syncGaps } from './data.js';
 import { startForChange } from './agent/run.js';
-import { DIFF_EVENT, diffDelivery, parseUnifiedDiff, diffKey } from './lib/diff.js';
+import { DIFF_EVENT, diffDelivery, parseUnifiedDiff, diffKey, secretKindFor } from './lib/diff.js';
 import {
   verifyDelivery, header, sha, isRepoName, claimedRepo, pushedCommits, isPullRequestEvent, slimPullRequestPayload, consistent,
   pullRequestChange, slimCommit, mergeWebhookChange, projectsOf, fitHistory, commitsForPullRequest,
@@ -22,6 +22,8 @@ const reply = (outputKey) => ({ outputKey });
 
 // Storage keys are hashes: repo and branch names contain characters Forge storage keys do not allow.
 const secretKey = (repo) => `bbs:${sha(repo)}`;
+const pipelinesSecretKey = (repo) => `bbp:${sha(repo)}`; // signs provenance:diff only (#75)
+const keyFor = { webhook: secretKey, pipelines: pipelinesSecretKey };
 const repoKey = (repo) => `bbr:${sha(repo)}`;
 const branchPrefix = (repo, branch) => `bbb:${sha(`${repo}\n${branch}`).slice(0, 40)}:`;
 
@@ -32,18 +34,21 @@ export async function onBitbucket(request) {
     if (request.method !== 'POST' || typeof request.body !== 'string') return reply('bad-request');
     // Each repo has its own secret, so a leaked one affects that repo only. No secret: refused.
     const repo = claimedRepo(request.body);
-    const secret = repo && (await kvs.getSecret(secretKey(repo)));
+    // The event key isn't signed, but it picks which secret must have signed the body: a diff only with
+    // the Pipelines secret, everything else only with the webhook secret (#75).
+    const eventKey = header(request.headers, 'x-event-key') ?? '';
+    const kind = secretKindFor(eventKey);
+    const secret = repo && (await kvs.getSecret(keyFor[kind](repo)));
     if (!verifyDelivery(secret, request.body, header(request.headers, 'x-hub-signature'))) {
       // No secret or body content in logs: only what is needed to see why a delivery was refused.
-      console.warn(`bitbucket refused: repo=${repo ?? 'none'} secret=${secret ? 'set' : 'missing'} signature=${header(request.headers, 'x-hub-signature') ? 'present' : 'missing'} bodyLength=${request.body.length}`);
+      console.warn(`bitbucket refused: repo=${repo ?? 'none'} ${kind} secret=${secret ? 'set' : 'missing'} signature=${header(request.headers, 'x-hub-signature') ? 'present' : 'missing'} bodyLength=${request.body.length}`);
       return reply('unauthorized');
     }
     const payload = JSON.parse(request.body);
-    const eventKey = header(request.headers, 'x-event-key') ?? '';
     // Field names only, so the first real delivery confirms the payload fields we rely on.
     console.log(`bitbucket ${eventKey} fields=${Object.keys(payload).join(',')} pr=${Object.keys(payload.pullrequest ?? {}).join(',')}`);
 
-    // A Pipelines step's diff of a pull request (#21): signed with the same repository secret.
+    // A Pipelines step's diff of a pull request (#21), signed with the repository's Pipelines secret.
     if (eventKey === DIFF_EVENT) return reply(await storeDiff(repo, payload));
 
     const isPush = eventKey === 'repo:push';
@@ -137,7 +142,10 @@ export async function bitbucketSetup({ projectKey, repo, rotate }) {
   const name = String(repo ?? '').trim();
   if (!isRepoName(name)) throw new Error('Give the repository as workspace/repository, for example acme/pump-firmware.');
   await jira(asUser(), route`/rest/api/3/project/${projectKey}`); // the project must exist and be visible to this admin
-  if (rotate || !(await kvs.getSecret(secretKey(name)))) await kvs.setSecret(secretKey(name), randomBytes(24).toString('hex'));
+  // Two secrets per repository: one for Bitbucket's webhook, one for the optional Pipelines diff step (#75).
+  for (const key of [secretKey(name), pipelinesSecretKey(name)]) {
+    if (rotate || !(await kvs.getSecret(key))) await kvs.setSecret(key, randomBytes(24).toString('hex'));
+  }
   const old = (await kvs.get(repoKey(name))) ?? { repo: name, projectKeys: [] };
   await kvs.set(repoKey(name), { repo: name, projectKeys: [...new Set([...old.projectKeys, projectKey])] });
   return {
@@ -145,6 +153,7 @@ export async function bitbucketSetup({ projectKey, repo, rotate }) {
     projectKey,
     url: await webTrigger.getUrl(HOOK_KEY),
     secret: await kvs.getSecret(secretKey(name)), // read back, so two admins see the same stored value
+    pipelinesSecret: await kvs.getSecret(pipelinesSecretKey(name)),
     lastEvent: (await kvs.get(`bbl:${projectKey}`)) ?? null,
   };
 }
