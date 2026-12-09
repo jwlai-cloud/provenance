@@ -215,4 +215,5 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 ## 2026-12-09 — "could not verify" for an unreadable signed page (#70, Fable review S2)
 - A sign-off now has four states (`src/lib/signoffState.js`, tested): not signed off, unchanged, changed, and could not verify. A signed page that can't be read shows "signed off by …, but the page could not be read to verify it" on the Provenance page and the panel, never "unchanged". Both screens use the same label function, and an older server reply without the state is not taken as unchanged.
 - The record list no longer hides its own errors: a failure is logged. That surfaced a missing import during this change, which had emptied the list on dev; a test now checks the import.
-- Checked on dev (2.89.0): both signed releases show "signed off by …, unchanged". The could-not-verify state is unit-tested only (it needs a signed page that can't be read).
+- `recordStatus` moved to `src/lib/recordStatus.js` with the page read passed in, so the could-not-verify path is tested with a page that fails to load or comes back without a body.
+- Checked on dev (2.90.0): the Provenance page and the PROV-1 panel both show "signed off by …, unchanged" for releases 2.2 and 2.3. The could-not-verify state is tested, not seen on the site (it needs a signed page that can't be read).

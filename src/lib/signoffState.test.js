@@ -22,9 +22,9 @@ test('signoffLabel never says unchanged unless the page was verified', () => {
   assert.equal(signoffLabel({}), 'not signed off');
 });
 
-test('index.js imports what recordStatus uses (a missing import showed as no records at all)', async () => {
+test('index.js uses the tested recordStatus and logs its errors (a missing import once emptied the list)', async () => {
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
-  assert.match(src, /import \{ signoffState \} from '\.\/lib\/signoffState\.js';/);
-  assert.doesNotMatch(src, /recordStatus\(s\.config\)\.catch\(\(\) => \[\]\)/); // errors are logged, not hidden
+  assert.match(src, /from '\.\/lib\/recordStatus\.js'/);
+  assert.doesNotMatch(src, /recordStatus\([^)]*\)\.catch\(\(\) => \[\]\)/); // nowhere hidden
 });

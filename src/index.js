@@ -7,7 +7,7 @@ import { loadProject, saveHistory, saveConfig, syncGaps, trace, getIssue, projec
 import { demoSetup, demoIssues, demoHistory, PROJECT_KEY, VALIDATOR_KEY } from './demo.js';
 import { withLinks } from './lib/links.js';
 import { signedCopy, signedBodyKey } from './lib/signed.js';
-import { signoffState } from './lib/signoffState.js';
+import { recordStatus as recordStatusOf } from './lib/recordStatus.js';
 import { evidenceRows, writeNarrative, answerQuestion, recordBody, ensureSpace, upsertPage, getPage, sha256 } from './record.js';
 import { DEMO_FIX_APPROVAL } from './lib/sample.js';
 import { makeTools } from './agent/tools.js';
@@ -45,25 +45,8 @@ async function whoAmI() {
 }
 
 // "Changed since sign-off" (ADR 0003): compare the stored version and hash with the live page.
-async function recordStatus(config) {
-  const out = [];
-  for (const [release, rec] of Object.entries(config.records ?? {})) {
-    const so = config.signoffs?.[release];
-    let page = null;
-    let error = null;
-    if (so) {
-      try {
-        const p = await getPage(so.pageId);
-        page = { version: p.version, sha256: sha256(p.storage) };
-      } catch (e) {
-        error = e.message; // shown as "could not verify", never as "unchanged" (#70)
-      }
-    }
-    const state = signoffState(so, page);
-    out.push({ release, ...rec, signoff: so ?? null, signoffState: state, changedSinceSignoff: state === 'changed', error });
-  }
-  return out;
-}
+// Sign-off state per record: src/lib/recordStatus.js (#70).
+const recordStatus = (config) => recordStatusOf(config, { getPage, hash: sha256 });
 
 // ---------- Issue panel ----------
 
@@ -78,7 +61,7 @@ resolver.define('getPanel', async ({ context }) => {
   }
   if (![TYPES.requirement, TYPES.riskControl].includes(issue.type)) return { kind: 'other', issue };
   const t = await trace(key, { history, config });
-  const records = issue.type === TYPES.requirement ? await recordStatus(config).catch(() => []) : [];
+  const records = issue.type === TYPES.requirement ? await recordStatus(config).catch((e) => (console.warn(`record status failed: ${e.message}`), [])) : [];
   const evidence = issue.type === TYPES.requirement ? await evidenceView(key).catch((e) => (console.warn(`evidence view ${key}: ${e.message}`), null)) : null;
   return { kind: 'trace', ...t, records, isDemo, demoFix: isDemo ? DEMO_FIX_APPROVAL.changeId : null, evidence };
 });
