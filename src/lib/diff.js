@@ -1,5 +1,5 @@
 // Diffs from a Bitbucket Pipelines step (#21, ADR 0006): the step posts `git diff` of the pull request,
-// signed with the repository's secret, to the same web trigger as the webhooks. Pure functions.
+// signed with the repository's Pipelines secret (not the webhook secret, #75), to the same web trigger as the webhooks. Pure functions.
 import { sha } from './webhook.js';
 
 export const DIFF_EVENT = 'provenance:diff';

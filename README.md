@@ -72,6 +72,8 @@ With the webhook alone, the Evidence agent can't see what a pull request changed
 - The step never fails the pipeline. Pull requests from forks don't get secured variables, so nothing is sent for them.
 - The secret stays in the secured variable; never put it in the file. Anyone who can run pipelines in the repository can read it, which is why it is separate from the webhook secret. "Make new secrets" replaces both.
 
+Upgrading from a version before the separate Pipelines secret: click **Connect repository** again and put the new Pipelines secret in `PROVENANCE_SECRET`. A step still using the webhook secret is refused, and since the step never fails the pipeline, that shows only as "Provenance did not accept the diff" in its log.
+
 The demo data already has diffs, so the judge steps don't need this.
 
 ## Develop

@@ -186,10 +186,10 @@ const App = () => {
               <Text>In Bitbucket, open {hook.repo}, then Repository settings, then Webhooks, then Add webhook:</Text>
               <List type="ordered">
                 <ListItem>URL: {hook.url}</ListItem>
-                <ListItem>Secret: {hook.secret}</ListItem>
+                <ListItem>Webhook secret: {hook.secret}</ListItem>
                 <ListItem>Triggers: Repository push, and Pull request Created, Updated, Approved, Approval removed, Merged.</ListItem>
               </List>
-              <Text>Treat the secret like a password. It belongs to this repository only. Events without a matching signature are refused, and this repository can only add changes to project {hook.projectKey}.</Text>
+              <Text>Treat both secrets like passwords. They belong to this repository only. Events without a matching signature are refused, and this repository can only add changes to project {hook.projectKey}.</Text>
               <Text>Optional, so the Evidence agent can read pull request diffs: add the Pipelines step from the README with these two secured repository variables. This secret only signs diffs; it can't sign webhook events.</Text>
               <List type="unordered">
                 <ListItem>PROVENANCE_URL: {hook.url}</ListItem>
