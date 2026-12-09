@@ -94,6 +94,7 @@ export async function answerQuestion(question, rows) {
   return {
     answer: kept.claims.map((c) => ({ text: c.text, links: c.rowIds.map((id) => linkOf(id, byId.get(id)?.url)) })), // #48: ready-made links, no url for Rovo to imitate
     droppedClaims: kept.dropped,
+    citedIds: [...new Set(kept.claims.flatMap((c) => c.rowIds))], // for the rule check (#83)
     source,
     ...(reason ? { note: `Model not used (${reason}); this is the rule-based summary.` } : {}),
   };

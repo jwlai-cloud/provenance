@@ -52,17 +52,42 @@ export function formatAuditAnswer(run, rowUrl = () => null) {
   };
 }
 
+/**
+ * The rules' view of each change an answer cites (#83, Fable review S7): its open gaps, worked out by
+ * Provenance's rules from the evidence rows, not by the model. A gap the answer didn't cite is marked,
+ * so a fluent answer can't leave one out unnoticed. -> [{ change, link, label, openGaps, missed }]
+ */
+export function ruleCheck(citedIds, rows = [], rowUrl = () => null) {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const cited = new Set(citedIds);
+  return [...cited]
+    .filter((id) => byId.get(id)?.kind === 'change')
+    .map((id) => {
+      const gaps = rows.filter((r) => r.kind === 'open gap' && r.change === id);
+      return {
+        change: id,
+        link: linkOf(id, rowUrl(id) ?? byId.get(id).url),
+        label: byId.get(id).label ?? 'unknown',
+        openGaps: gaps.map((g) => ({ link: linkOf(g.id, null), riskControl: g.riskControl, text: g.text })),
+        missed: gaps.filter((g) => !cited.has(g.id)).length,
+      };
+    });
+}
+export const RULE_CHECK_NOTE = "ruleCheck comes from Provenance's rules, not the model: each cited change's open gaps. missed counts gaps the answer did not cite.";
+
 export const FINISHED = ['done', 'stopped', 'failed', 'cancelled'];
 
 // -> { status, ...answer } for Rovo: 'working' while the run goes on; 'done' with its claims (cited
 // findings and/or what could not be read); 'partial' for a run stopped early that still has cited
 // findings. Anything else returns null, so the caller falls back to the one-call mode.
-export function auditResult(run, rowUrl) {
+export function auditResult(run, rowUrl, rows = []) {
   if (!run) return null;
   if (!FINISHED.includes(run.status)) return { status: 'working' };
   const out = formatAuditAnswer(run, rowUrl);
-  if (run.status === 'done' && (out.answer.length || out.couldNotRead.length)) return { status: 'done', ...out };
-  if (run.status === 'stopped' && out.answer.length) return { status: 'partial', note: `The Auditor agent stopped early (${run.reason ?? 'budget'}): these claims are cited but may not be complete.`, ...out };
+  const cited = (run.answer?.claims ?? []).filter((c) => !c.failed).flatMap((c) => c.cites.map(rowIdOf));
+  const check = { ruleCheck: ruleCheck(cited, rows, rowUrl) };
+  if (run.status === 'done' && (out.answer.length || out.couldNotRead.length)) return { status: 'done', ...out, ...check };
+  if (run.status === 'stopped' && out.answer.length) return { status: 'partial', note: `The Auditor agent stopped early (${run.reason ?? 'budget'}): these claims are cited but may not be complete.`, ...out, ...check };
   return null;
 }
 

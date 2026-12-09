@@ -255,3 +255,9 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - `get_diff` shows changed lines before context when not everything fits, so a change late in a long diff is still seen; the shown lines stay in diff order.
 - `get_change` no longer says the diff "is not available yet" or returns `diff: null`; it points to `get_diff`.
 - Not checked live (no paid runs); covered by tool tests, including 25 context lines before the one changed line.
+
+## 2026-12-10 — rule check on Auditor answers (#83, Fable review S7)
+- Every Auditor answer (agent or one call) now carries `ruleCheck`: for each change the answer cites, its label and open gaps as Provenance's rules work them out from the evidence, not the model; `missed` counts open gaps the answer didn't cite. The Rovo prompt shows it under "Rule check".
+- `ruleCheck` in `src/agent/auditor.js`, with tests.
+- Checked on dev (cap 0, so the agent stopped at the cap and the one-call path used the rule-based summary; no model cost): Rovo showed the Rule check section for release 2.3: PR-112 and PR-118 with no open gaps, the Bitbucket PR-7 with its two open gaps.
+- Not checked: the agent path with a real model answer (paid; covered by tests and tomorrow's live eval).

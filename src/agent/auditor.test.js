@@ -65,3 +65,28 @@ test('index.js routes each step job to its agent, and sweeps both', async () => 
   assert.match(src, /event\?\.body\?\.agent === 'auditor' \? auditor : agent\)\.step/);
   assert.match(src, /Promise\.allSettled\(\[agent\.sweep\(\), auditor\.sweep\(\)\]\)/);
 });
+
+test('ruleCheck: open gaps per cited change, from the rules; gaps the answer left out are counted', async () => {
+  const { ruleCheck } = await import('./auditor.js');
+  const rows = [
+    { id: 'PR-112', kind: 'change', label: 'ai-authored', url: 'https://bitbucket.org/x/pull-requests/112' },
+    { id: 'PR-118', kind: 'change', label: 'ai-assisted' },
+    { id: 'PROV-2', kind: 'risk control' },
+    { id: 'GAP-PR-112-PROV-2', kind: 'open gap', change: 'PR-112', riskControl: 'PROV-2', text: 'no test run after merge' },
+    { id: 'GAP-PR-112-PROV-5', kind: 'open gap', change: 'PR-112', riskControl: 'PROV-5', text: 'no Class C approval' },
+  ];
+  const r = ruleCheck(['PR-112', 'PR-118', 'PROV-2', 'GAP-PR-112-PROV-2', 'PR-112', 'NOPE'], rows);
+  assert.deepEqual(r.map((x) => [x.change, x.openGaps.length, x.missed]), [['PR-112', 2, 1], ['PR-118', 0, 0]]);
+  assert.match(r[0].link, /^\[PR-112\]\(https:/);
+  assert.equal(r[0].openGaps[1].text, 'no Class C approval');
+  assert.deepEqual(ruleCheck([], rows), []);
+  assert.deepEqual(ruleCheck(['PR-112']), []); // no rows: nothing claimed
+});
+
+test('auditResult carries the rule check for the changes its claims cite', () => {
+  const rows = [{ id: 'PR-112', kind: 'change', label: 'ai-authored' }, { id: 'G1', kind: 'open gap', change: 'PR-112', riskControl: 'PROV-2', text: 't' }];
+  const run = { status: 'done', answer: { claims: [{ text: 'PR-112 is AI-written.', cites: ['c1:PR-112'] }] } };
+  const r = auditResult(run, () => null, rows);
+  assert.equal(r.ruleCheck[0].missed, 1);
+  assert.equal(auditResult(run).ruleCheck.length, 0); // old callers: no rows, no check
+});

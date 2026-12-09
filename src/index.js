@@ -18,7 +18,7 @@ import { deps } from './agent/deps.js';
 import { onBitbucket, storePushes, storePullRequest, bitbucketSetup } from './webhook.js';
 import { agent, startEvidence, evidenceView } from './agent/run.js';
 import { auditor, startAudit, waitForAudit, runOfHandle, cachedFallback, keepFallback } from './agent/auditorRun.js';
-import { FINISHED, auditResult, parseHandle, PROJECT_KEY as PROJECT_KEY_RE, cleanRelease } from './agent/auditor.js';
+import { FINISHED, auditResult, ruleCheck, RULE_CHECK_NOTE, parseHandle, PROJECT_KEY as PROJECT_KEY_RE, cleanRelease } from './agent/auditor.js';
 import { defineTools, checkArgs } from '@codegeist/agent';
 
 // One queue for both agents: each job names its agent (#23).
@@ -390,7 +390,8 @@ export const latestTestRunsAction = viaTool(tools.latest_test_runs);
 // (up to 17 s) only runs when enough time is left; otherwise Rovo is told to check again.
 async function oneCallAnswer(question, payload, summary, note) {
   const rows = evidenceRows(summary ?? (await projectSummary(projectOf(payload))), cleanRelease(payload?.release));
-  return { question, via: 'one call', ...(note && { note }), ...(await answerQuestion(question, rows)) };
+  const { citedIds, ...answer } = await answerQuestion(question, rows);
+  return { question, via: 'one call', ...(note && { note }), ...answer, ruleCheck: ruleCheck(citedIds ?? [], rows), ruleCheckNote: RULE_CHECK_NOTE };
 }
 
 async function agentAnswer(question, payload, runId, handle, startedAt) {
@@ -398,9 +399,10 @@ async function agentAnswer(question, payload, runId, handle, startedAt) {
   const run = await waitForAudit(runId, Math.max(0, 15_000 - (Date.now() - startedAt)));
   if (run && !FINISHED.includes(run.status)) return later('The Auditor agent is still reading the evidence. Call check_audit_answer with this handle in about 20 seconds.');
   const summary = await projectSummary(projectOf(payload));
-  const byId = new Map(evidenceRows(summary, null).map((r) => [r.id, r.url]));
-  const result = auditResult(run, (id) => byId.get(id) ?? null);
-  if (result) return { question, via: 'agent', handle, ...result };
+  const rows = evidenceRows(summary, null);
+  const byId = new Map(rows.map((r) => [r.id, r.url]));
+  const result = auditResult(run, (id) => byId.get(id) ?? null, rows);
+  if (result) return { question, via: 'agent', handle, ...result, ruleCheckNote: RULE_CHECK_NOTE };
   const cached = await cachedFallback(runId);
   if (cached) return cached;
   if (Date.now() - startedAt > 6_000) return later('The Auditor agent did not finish with a cited answer. Call check_audit_answer with this handle once more for the one-call answer.');
