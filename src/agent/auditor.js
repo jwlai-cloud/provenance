@@ -52,17 +52,65 @@ export function formatAuditAnswer(run, rowUrl = () => null) {
   };
 }
 
+/**
+ * The rules' view of the changes an answer is about (#83, Fable review S7), worked out by Provenance's
+ * rules from the evidence rows, not by the model, so a fluent answer can't leave a gap out unnoticed.
+ * Covers the changes the answer cites, those tied to a gap, work item or risk control it cites, and every
+ * change in scope that has an open gap. Each gap says whether the answer cited it.
+ * -> { changes: [{ change, link, label, release, citedInAnswer, openGaps: [{ link, riskControl, text, cited }] }], more }
+ */
+const MAX_CHANGES = 20;
+const MAX_GAPS = 10;
+export function ruleCheck(citedIds, rows = [], rowUrl = () => null) {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const cited = new Set(citedIds);
+  const gapsOf = (id) => rows.filter((r) => r.kind === 'open gap' && r.change === id);
+  const ids = new Set();
+  for (const id of cited) {
+    const row = byId.get(id);
+    if (row?.kind === 'change') ids.add(id);
+    if (row?.kind === 'open gap' || row?.kind === 'approval') ids.add(row.change);
+    if (row?.kind === 'requirement' || row?.kind === 'risk control') {
+      for (const r of rows) if (r.kind === 'change' && (r.workItems ?? []).includes(id)) ids.add(r.id);
+      for (const r of rows) if (r.kind === 'open gap' && r.riskControl === id) ids.add(r.change);
+    }
+  }
+  for (const r of rows) if (r.kind === 'open gap') ids.add(r.change);
+  const all = [...ids]
+    .filter((id) => byId.get(id)?.kind === 'change')
+    .map((id) => {
+      const gaps = gapsOf(id);
+      const c = byId.get(id);
+      return {
+        change: id,
+        link: linkOf(id, rowUrl(id) ?? c.url),
+        label: c.label ?? 'unknown',
+        release: c.release ?? null,
+        citedInAnswer: cited.has(id),
+        openGaps: gaps.slice(0, MAX_GAPS).map((g) => ({ link: linkOf(g.id, null), riskControl: g.riskControl, text: g.text, cited: cited.has(g.id) })),
+        ...(gaps.length > MAX_GAPS && { moreGaps: gaps.length - MAX_GAPS }),
+      };
+    })
+    // Gaps the answer left out first, then other changes with gaps, then the rest.
+    .sort((x, y) => rank(y) - rank(x));
+  return { changes: all.slice(0, MAX_CHANGES), more: Math.max(0, all.length - MAX_CHANGES) };
+}
+const rank = (e) => (e.openGaps.some((g) => !g.cited) ? 2 : e.openGaps.length ? 1 : 0);
+export const RULE_CHECK_NOTE = "ruleCheck comes from Provenance's rules as of now, not from the model. It lists the changes the answer is about and every change in scope with an open gap; a gap with cited false is one the answer did not mention.";
+
 export const FINISHED = ['done', 'stopped', 'failed', 'cancelled'];
 
 // -> { status, ...answer } for Rovo: 'working' while the run goes on; 'done' with its claims (cited
 // findings and/or what could not be read); 'partial' for a run stopped early that still has cited
 // findings. Anything else returns null, so the caller falls back to the one-call mode.
-export function auditResult(run, rowUrl) {
+export function auditResult(run, rowUrl, rows = []) {
   if (!run) return null;
   if (!FINISHED.includes(run.status)) return { status: 'working' };
   const out = formatAuditAnswer(run, rowUrl);
-  if (run.status === 'done' && (out.answer.length || out.couldNotRead.length)) return { status: 'done', ...out };
-  if (run.status === 'stopped' && out.answer.length) return { status: 'partial', note: `The Auditor agent stopped early (${run.reason ?? 'budget'}): these claims are cited but may not be complete.`, ...out };
+  const cited = (run.answer?.claims ?? []).filter((c) => !c.failed).flatMap((c) => c.cites.map(rowIdOf));
+  const check = { ruleCheck: ruleCheck(cited, rows, rowUrl) };
+  if (run.status === 'done' && (out.answer.length || out.couldNotRead.length)) return { status: 'done', ...out, ...check };
+  if (run.status === 'stopped' && out.answer.length) return { status: 'partial', note: `The Auditor agent stopped early (${run.reason ?? 'budget'}): these claims are cited but may not be complete; the rule check below still covers every change in scope with an open gap.`, ...out, ...check };
   return null;
 }
 
