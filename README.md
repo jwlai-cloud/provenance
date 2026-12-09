@@ -40,6 +40,8 @@ You need a Jira and Confluence Cloud site where you are a site admin, with Rovo 
 
 Your own work items: create a Requirement, link a Risk Control to it (label it `risk-class-C`), and link a Test to the risk control. The panel and the "Verified" check work on them. Code changes come from the bundled sample history, or from your own Bitbucket repository (next section).
 
+Who can change evidence: recording a test run, adding the demo approval, saving reviewer groups, generating a record and signing it off need a project admin (or a Jira admin); loading demo data needs a Jira admin. A regenerated or re-signed record keeps its earlier sign-off as superseded, with its hash, and a sign-off stores the signer's account ID.
+
 ## Connect Bitbucket (optional)
 
 Provenance reads Bitbucket through a webhook. Only events after you add it are seen.

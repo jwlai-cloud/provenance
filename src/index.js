@@ -7,6 +7,7 @@ import { loadProject, saveHistory, saveConfig, syncGaps, trace, getIssue, projec
 import { demoSetup, demoIssues, demoHistory, PROJECT_KEY, VALIDATOR_KEY } from './demo.js';
 import { withLinks } from './lib/links.js';
 import { signedCopy, signedBodyKey } from './lib/signed.js';
+import { isProjectAdmin, isJiraAdmin, supersede } from './lib/permissions.js';
 import { evidenceRows, writeNarrative, answerQuestion, recordBody, ensureSpace, upsertPage, getPage, sha256 } from './record.js';
 import { DEMO_FIX_APPROVAL } from './lib/sample.js';
 import { makeTools } from './agent/tools.js';
@@ -34,6 +35,17 @@ const resolver = new Resolver();
 const queue = new Queue({ key: 'prov-jobs' });
 const norm = (s) => String(s ?? '').trim();
 const projectOf = (payload) => (norm(payload?.projectKey) || PROJECT_KEY).toUpperCase();
+
+// Only project admins (or Jira admins) change evidence (#68). Checked as the signed-in user.
+async function requireProjectAdmin(projectKey, what) {
+  const res = await jira(asUser(), route`/rest/api/3/mypermissions?projectKey=${projectKey}&permissions=ADMINISTER_PROJECTS,ADMINISTER`);
+  if (!isProjectAdmin(res)) throw new Error(`Only project admins of ${projectKey} can ${what}.`);
+}
+// Loading demo data creates issue types and a workflow on the site: Jira admins only.
+async function requireJiraAdmin(what) {
+  const res = await jira(asUser(), route`/rest/api/3/mypermissions?permissions=ADMINISTER`);
+  if (!isJiraAdmin(res)) throw new Error(`Only Jira admins can ${what}.`);
+}
 
 async function whoAmI() {
   try {
@@ -117,6 +129,7 @@ resolver.define('recordTestRun', async ({ payload, context }) => {
   const result = payload.result === 'passed' ? 'passed' : 'failed';
   const issue = await getIssue(testKey);
   if (issue.type !== TYPES.test) throw new Error('Test runs can only be recorded on a Test work item.');
+  await requireProjectAdmin(issue.projectKey, 'record test runs');
   const { history } = await loadProject(issue.projectKey);
   // ponytail: read-change-write of one property, no lock. Two runs recorded in the same second can
   // lose one. Move test runs to one Forge storage key each if teams record runs concurrently.
@@ -130,6 +143,7 @@ resolver.define('recordTestRun', async ({ payload, context }) => {
 // Demo only: the Class C reviewer approves PR-112. Real approvals come from Bitbucket.
 resolver.define('demoApprove', async ({ context }) => {
   const issue = await getIssue(context.extension?.issue?.key);
+  await requireProjectAdmin(issue.projectKey, 'add the demo approval');
   const { history } = await loadProject(issue.projectKey);
   if (!history.keyOf) throw new Error('Only available on demo data.');
   const change = history.changes.find((c) => c.id === DEMO_FIX_APPROVAL.changeId);
@@ -151,9 +165,18 @@ function validatorKeyFrom(context) {
   return null;
 }
 
-resolver.define('demoSetup', ({ context }) => demoSetup({ accountId: context.accountId, validatorKey: validatorKeyFrom(context) }));
-resolver.define('demoIssues', () => demoIssues());
-resolver.define('demoHistory', ({ payload }) => demoHistory({ keyOf: payload.keyOf }));
+resolver.define('demoSetup', async ({ context }) => {
+  await requireJiraAdmin('load demo data');
+  return demoSetup({ accountId: context.accountId, validatorKey: validatorKeyFrom(context) });
+});
+resolver.define('demoIssues', async () => {
+  await requireJiraAdmin('load demo data');
+  return demoIssues();
+});
+resolver.define('demoHistory', async ({ payload }) => {
+  await requireJiraAdmin('load demo data');
+  return demoHistory({ keyOf: payload.keyOf });
+});
 
 resolver.define('getProject', async ({ payload }) => {
   const projectKey = projectOf(payload);
@@ -181,6 +204,7 @@ resolver.define('bitbucketSetup', ({ payload }) => bitbucketSetup({ projectKey: 
 
 resolver.define('saveReviewerGroups', async ({ payload }) => {
   const projectKey = projectOf(payload);
+  await requireProjectAdmin(projectKey, 'change reviewer groups');
   const { config } = await loadProject(projectKey);
   const groups = {};
   for (const [k, v] of Object.entries(payload.groups ?? {})) {
@@ -199,14 +223,15 @@ resolver.define('generateRecord', async ({ payload }) => {
   const projectKey = projectOf(payload);
   const release = norm(payload.release);
   if (!release) throw new Error('Choose a release.');
+  await requireProjectAdmin(projectKey, 'generate the change-control record');
   const summary = await projectSummary(projectKey);
   const rows = evidenceRows(summary, release);
   const space = await ensureSpace();
   const page = await upsertPage({ spaceId: space.id, pageId: summary.config.records?.[release]?.pageId, title: recordTitle(projectKey, release), storage: recordBody({ summary, rows, release, projectKey }) });
-  const signoffs = { ...summary.config.signoffs };
-  delete signoffs[release]; // a regenerated record needs a new sign-off
+  // A regenerated record needs a new sign-off. The old one is kept as superseded, with its hash (#68).
+  const config = supersede(summary.config, release, `record regenerated by ${await whoAmI()}`);
   await kvs.delete(signedBodyKey(projectKey, release)).catch((e) => console.warn(`old signed copy not deleted: ${e.message}`));
-  await saveConfig(projectKey, { ...summary.config, records: { ...summary.config.records, [release]: { pageId: page.id, url: page.url, spaceId: space.id } }, signoffs });
+  await saveConfig(projectKey, { ...config, records: { ...config.records, [release]: { pageId: page.id, url: page.url, spaceId: space.id } } });
   const jobId = randomUUID();
   await kvs.set(`job:${jobId}`, { status: 'pending' });
   await queue.push({ body: { type: 'narrative', jobId, rows, release } });
@@ -226,6 +251,7 @@ resolver.define('getJob', async ({ payload }) => (await kvs.get(`job:${jobIdOf(p
 resolver.define('finishRecord', async ({ payload }) => {
   const projectKey = projectOf(payload);
   const release = norm(payload.release);
+  await requireProjectAdmin(projectKey, 'write the change-control record');
   const job = await kvs.get(`job:${jobIdOf(payload.jobId)}`);
   if (job?.status !== 'done') throw new Error('The summary is not ready yet.');
   const summary = await projectSummary(projectKey);
@@ -238,10 +264,12 @@ resolver.define('finishRecord', async ({ payload }) => {
   return { url: page.url, source: job.source, kept: narrative.claims.length, dropped: job.narrative.dropped };
 });
 
-resolver.define('signOff', async ({ payload }) => {
+resolver.define('signOff', async ({ payload, context }) => {
   const projectKey = projectOf(payload);
   const release = norm(payload.release);
-  const { config } = await loadProject(projectKey);
+  await requireProjectAdmin(projectKey, 'sign off the record');
+  const { config: current } = await loadProject(projectKey);
+  const config = supersede(current, release, 'signed off again'); // an earlier sign-off of this release is kept
   const rec = config.records?.[release];
   if (!rec) throw new Error('Generate the record first.');
   const page = await getPage(rec.pageId);
@@ -256,7 +284,7 @@ resolver.define('signOff', async ({ payload }) => {
       console.warn(`signed copy not kept for ${projectKey} ${release}: ${e.message}`);
     }
   }
-  const signoffs = { ...config.signoffs, [release]: { pageId: page.id, version: page.version, sha256: sha256(page.storage), bodyKept, by: await whoAmI(), at: new Date().toISOString() } };
+  const signoffs = { ...config.signoffs, [release]: { pageId: page.id, version: page.version, sha256: sha256(page.storage), bodyKept, by: await whoAmI(), byAccountId: context.accountId ?? null, at: new Date().toISOString() } };
   await saveConfig(projectKey, { ...config, signoffs });
   return signoffs[release];
 });
