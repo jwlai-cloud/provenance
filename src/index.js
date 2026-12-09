@@ -284,7 +284,7 @@ resolver.define('signOff', async ({ payload, context }) => {
   await requireProjectAdmin(projectKey, 'sign off the record');
   if (!context.accountId) throw new Error('Sign-off needs a signed-in Atlassian account.');
   const { config: current } = await loadProject(projectKey);
-  const rec = config.records?.[release];
+  const rec = current.records?.[release];
   if (!rec) throw new Error('Generate the record first.');
   const page = await getPage(rec.pageId);
   const pageHash = sha256(page.storage);
