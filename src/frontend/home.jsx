@@ -210,7 +210,7 @@ const App = () => {
                     Open record
                   </Link>
                 )}
-                {r && <Text>{!r.signoff ? 'not signed off' : r.changedSinceSignoff ? '⚠️ changed since sign-off' : `signed off by ${r.signoff.by}, unchanged`}</Text>}
+                {r && <Text>{!r.signoff ? 'not signed off' : r.changedSinceSignoff ? '⚠️ changed since sign-off' : `signed off by ${r.signoff.by}, unchanged${r.signoff.bodyKept ? '; a copy of the signed page is kept' : ''}`}</Text>}
                 <Button isDisabled={!!step} onClick={() => record(rel)}>
                   {r ? 'Regenerate record' : 'Generate record'}
                 </Button>

@@ -192,3 +192,8 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - `vendor/agent` is now hub 9b0db81 file for file. Main had the fe4f472 copy, because PR 61's branch was squash-merged before its last commit.
 - Both write tools now have a `precheck`: the same rule as their `run()` (`checkReview`, `checkTestTask`), run before a person is asked. A review for a risk class with no open approval gap, or a test task for a test that isn't on the change's test gap, is refused and the reason goes back to the agent; nobody sees an approval for it. The rules still run again in `run()` after approval. Rule refusals are marked; an error from Jira is rethrown, so the runtime fails closed without showing it to the model.
 - Evals: every scenario supplies the real prechecks over its own data (`prechecks`, hub #49). New replay scenarios 12 (wrong risk class) and 13 (wrong test) show a precheck refusing; with the precheck skipped, the same recordings put the wrong call to a person and fail the app checks.
+
+## 2026-12-09 — signed page body kept at sign-off (#10)
+- ADR 0008 option 4: sign-off now also keeps the signed page body in Forge storage when it is 200,000 characters or less (a record page is a few KB). The sign-off entry records `bodyKept`, and the Provenance page says "a copy of the signed page is kept". `src/lib/signed.js` makes the copy and checks a stored copy against the sign-off (its own hash and the sign-off's must match); tested.
+- Checked on dev (2.75.0): signing off the release 2.2 record shows "signed off by …, unchanged; a copy of the signed page is kept".
+- Nothing reads the copy yet: it is there for a PDF built from the signed version, the next step only if the QA/RA advisor asks for a file.

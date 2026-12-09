@@ -6,6 +6,7 @@ import { asUser, route, jira } from './atlassian.js';
 import { loadProject, saveHistory, saveConfig, syncGaps, trace, getIssue, projectSummary, labelledChanges, historySource, TYPES } from './data.js';
 import { demoSetup, demoIssues, demoHistory, PROJECT_KEY, VALIDATOR_KEY } from './demo.js';
 import { withLinks } from './lib/links.js';
+import { signedCopy, signedBodyKey } from './lib/signed.js';
 import { evidenceRows, writeNarrative, answerQuestion, recordBody, ensureSpace, upsertPage, getPage, sha256 } from './record.js';
 import { DEMO_FIX_APPROVAL } from './lib/sample.js';
 import { makeTools } from './agent/tools.js';
@@ -237,7 +238,10 @@ resolver.define('signOff', async ({ payload }) => {
   const rec = config.records?.[release];
   if (!rec) throw new Error('Generate the record first.');
   const page = await getPage(rec.pageId);
-  const signoffs = { ...config.signoffs, [release]: { pageId: page.id, version: page.version, sha256: sha256(page.storage), by: await whoAmI(), at: new Date().toISOString() } };
+  // ADR 0008: keep the signed body itself when it is small (in Forge storage, under its own key).
+  const copy = signedCopy(page);
+  if (copy) await kvs.set(signedBodyKey(projectKey, release, page.id, page.version), copy);
+  const signoffs = { ...config.signoffs, [release]: { pageId: page.id, version: page.version, sha256: sha256(page.storage), bodyKept: !!copy, by: await whoAmI(), at: new Date().toISOString() } };
   await saveConfig(projectKey, { ...config, signoffs });
   return signoffs[release];
 });
