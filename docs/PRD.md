@@ -27,7 +27,7 @@ Regulated software teams now ship code written by Rovo Dev, Copilot, Claude Code
 - For AI-written or unknown changes linked to a risk control, require all three: an independent human approval, a passing linked test, and a reviewer qualified for that risk class (ADR 0004).
 - Block "Verified" until that holds.
 - Answer an auditor's question in plain language, with every claim linked to evidence (ADR 0005).
-- Produce a frozen change-control record per release (ADR 0003).
+- Produce a change-control record per release whose later edits are detected by a hash (ADR 0003).
 - Show attribution coverage so teams can improve their data.
 
 ## Non-goals
@@ -43,7 +43,7 @@ Regulated software teams now ship code written by Rovo Dev, Copilot, Claude Code
 3. **Check:** for AI-written or unknown changes on a risk control, test the three conditions. The panel names what's missing: "No passing test since this change", "Approved only by Sam, who ran the agent", "Approver not in Class C reviewers".
 4. **Gate:** the "Verified" validator blocks while anything is missing.
 5. **Ask:** in Rovo Chat, Auditor mode answers questions like "Show every AI-written change to alarm handling in release 2.3 and how each was checked", with links.
-6. **Record:** at release, generate the change-control record in Confluence; freeze it with a hash on sign-off.
+6. **Record:** at release, generate the change-control record in Confluence; on sign-off, store its version and hash so any later edit shows.
 
 ## Scope
 
@@ -54,7 +54,7 @@ Regulated software teams now ship code written by Rovo Dev, Copilot, Claude Code
 - Sufficiency check with the three conditions, panel and "Verified" validator
 - Reviewer groups per risk class in settings
 - Audit Prep `rovo:agent` with Auditor mode and the `trace_requirement`, `explain_gap`, `find_changes` actions
-- Change-control record in Confluence, frozen with a hash
+- Change-control record in Confluence; edits after sign-off detected with a hash
 - Attribution coverage on the project page
 
 **Should** (scope review 2026-12-09, #18: past winners did one thing well; nothing here may risk the demo moment)
@@ -84,7 +84,7 @@ Plain language throughout: "the pump stops insulin when the tube is blocked", no
 4. **1:50** Try to mark "Verified": blocked, with the reasons.
 5. **2:20** Qualified reviewer approves; test run passes; recheck goes green.
 6. **3:00** Auditor mode: paste the advisor's real auditor question; the agent answers with links to every change, reviewer and test.
-7. **4:00** Generate the release record in Confluence; show the freeze. Attribution coverage on the project page. Close.
+7. **4:00** Generate the release record in Confluence; sign it off, edit the page, and show "changed since sign-off". Attribution coverage on the project page. Close.
 
 ## Success criteria (for judging)
 

@@ -138,7 +138,7 @@ export function recordBody({ summary, rows, release, narrative, projectKey }) {
     `<h2>Reviewer groups</h2>`,
     // Account IDs render as the person's name in Confluence (a user link); emails stay text.
     table(['Risk class', 'Qualified reviewers'], Object.entries(summary.config.reviewerGroups ?? {}).map(([k, v]) => [esc(`Class ${k}`), v.map((r) => (isAccountId(r) ? `<ac:link><ri:user ri:account-id="${esc(r)}" /></ac:link>` : esc(r))).join(', ')])),
-    `<h2>Sign-off</h2><p>Signed off in Provenance. On sign-off Provenance stores this page's version and a SHA-256 of its body; any later edit shows as "changed since sign-off".</p>`,
+    `<h2>Sign-off</h2><p>Sign-off is done in Provenance (Apps → Provenance), not on this page; whether this release is signed off is shown there. On sign-off Provenance stores this page's version and a SHA-256 of its body. The page can still be edited: Provenance does not prevent edits, it shows any later edit as "changed since sign-off".</p>`,
   ].join('');
 }
 

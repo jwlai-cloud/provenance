@@ -1,4 +1,4 @@
-# 0003. Generate the change-control record in Confluence and freeze it with a hash
+# 0003. Generate the change-control record in Confluence and detect later edits with a hash
 
 Date: 2026-11-11
 Status: Accepted
@@ -23,6 +23,10 @@ The output auditors see is a per-release record: trace matrix, AI-written change
 
 - The record template comes from the QA/RA advisor interview.
 - Forge storage holds a small sign-off entry per release.
+
+## Wording, 2026-12-10 (#85)
+
+- "Freeze" here means detect, not prevent: the Confluence page stays editable, and Provenance shows an edit after sign-off as "changed since sign-off". A sign-off is a record of who signed which version and hash in Provenance, not a cryptographic signature.
 
 ## Amendment, 2026-12-09 (#79, Fable review S3/S4)
 
