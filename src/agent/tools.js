@@ -187,7 +187,7 @@ export function makeTools(deps) {
   const get_change = {
     name: 'get_change',
     description:
-      'Read one code change in full: commits with authors and messages (AI trailers), approvals with times, merge time, linked work items, and its authorship label with the evidence. The code diff is not available yet (ADR 0006).',
+      'Read one code change in full: commits with authors and messages (AI trailers), approvals with times, merge time, linked work items, and its authorship label with the evidence. For the code itself, use get_diff.',
     effect: 'read',
     schema: obj({ changeId: changeArg('Change ID, e.g. PR-112'), projectKey: projectArg('Jira project key; defaults to PROV') }, ['changeId']),
     async run({ changeId, projectKey }, ctx) {
@@ -211,7 +211,6 @@ export function makeTools(deps) {
         commits: (c.commits ?? []).slice(0, 20).map((m) => ({ sha: m.sha, author: m.author?.name ?? 'unknown', date: m.date, message: trim(m.message, 300) })),
         commitsTruncated: Math.max(0, (c.commits ?? []).length - 20),
         approvals: (c.approvals ?? []).map((a, i) => ({ id: `${c.id}-A${i + 1}`, cite: ctx.cite(`${c.id}-A${i + 1}`), name: a.name, at: a.at })),
-        diff: null,
       };
     },
   };
@@ -244,9 +243,13 @@ export function makeTools(deps) {
     }
     const all = diff.flatMap((f) => {
       const path = trim(f.path, 60);
-      return (f.lines ?? []).map(([kind, n, text]) => ({ id: `${id}:${path}:${kind}${n}`, path, kind, n, text: trim(text, 100) }));
+      return (f.lines ?? []).map(([kind, n, text]) => ({ id: `${id}:${path}:${kind}${n}`, path, kind, n, text: trim(text, 100), cut: String(text ?? '').length > 100 }));
     });
-    return { id, change: c, shown: all.slice(0, MAX_DIFF_LINES), truncated: Math.max(0, all.length - MAX_DIFF_LINES), hasDiff: all.length > 0, about };
+    // Changed lines first: if not everything fits, the agent sees what changed, then context (#77).
+    const changed = all.filter((l) => l.kind !== '=');
+    const keep = new Set([...changed.slice(0, MAX_DIFF_LINES), ...all.filter((l) => l.kind === '=').slice(0, Math.max(0, MAX_DIFF_LINES - changed.length))]);
+    const shown = all.filter((l) => keep.has(l)); // back in diff order
+    return { id, change: c, shown, truncated: all.length - shown.length, linesCut: shown.filter((l) => l.cut).length, hasDiff: all.length > 0, about };
   };
 
   const get_diff = {
@@ -274,7 +277,7 @@ export function makeTools(deps) {
   const record_safety_call = {
     name: 'record_safety_call',
     description:
-      "Record, once per risk control of the requirement, whether the change's diff touches that risk control's safety function: yes, no, or unclear (no diff, or it can't be told). For yes or no, give the IDs of the changed ('+' or '-') lines that show it, and a short reason. Advice for the reviewer: it does not change the gaps or the verdict.",
+      "Record, once per risk control of the requirement, whether the change's diff touches that risk control's safety function: yes, no, or unclear (no diff, or it can't be told). For yes or no, give the IDs of the changed ('+' or '-') lines that show it, and a short reason. \"no\" is accepted only when get_diff showed the whole diff (no linesNotShown, no diffCut); otherwise say unclear. Advice for the reviewer: it does not change the gaps or the verdict.",
     effect: 'read',
     schema: obj(
       {
@@ -287,7 +290,7 @@ export function makeTools(deps) {
       ['changeId', 'riskControl', 'touches', 'lineIds', 'reason'],
     ),
     async run({ changeId, riskControl, touches, lineIds, reason }, ctx) {
-      const { id, change, shown, hasDiff } = await diffOf(changeId, null, ctx);
+      const { id, change, shown, hasDiff, truncated, linesCut, about } = await diffOf(changeId, null, ctx);
       if (ctx?.input?.changeId && id !== ctx.input.changeId) throw new Error(`This run is about ${ctx.input.changeId}, not ${id}.`);
       const rc = inScope(riskControl, ctx);
       const requirement = ctx?.input?.requirementKey;
@@ -299,6 +302,11 @@ export function makeTools(deps) {
       if (unknown.length) throw new Error(`Not lines get_diff showed for ${id}: ${unknown.join(', ')}.`);
       if (!hasDiff && touches !== 'unclear') throw new Error(`${id} has no stored diff, so the call can only be unclear.`);
       if (touches !== 'unclear' && !lineIds.some((l) => byId.get(l).kind !== '=')) throw new Error("Give at least one changed ('+' or '-') line that shows it.");
+      // "No" is a claim about the whole diff: only when every line was shown and nothing was cut (#77).
+      if (touches === 'no' && (truncated > 0 || linesCut > 0 || about.diffCut)) {
+        const why = truncated > 0 ? `${truncated} lines left out` : linesCut > 0 ? `${linesCut} long lines shortened` : 'the stored diff was cut';
+        throw new Error(`Only part of ${id}'s diff was shown (${why}), so it can't be called "no". Use unclear, or yes if a shown line touches it.`);
+      }
       // No citation token of its own: a claim about the call must cite the diff lines that show it.
       return { changeId: id, riskControl: rc, touches, lineIds, reason, recorded: true };
     },
