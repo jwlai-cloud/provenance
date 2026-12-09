@@ -7,6 +7,7 @@ import { loadProject, saveHistory, saveConfig, syncGaps, trace, getIssue, projec
 import { demoSetup, demoIssues, demoHistory, PROJECT_KEY, VALIDATOR_KEY } from './demo.js';
 import { withLinks } from './lib/links.js';
 import { signedCopy, signedBodyKey } from './lib/signed.js';
+import { signoffState } from './lib/signoffState.js';
 import { evidenceRows, writeNarrative, answerQuestion, recordBody, ensureSpace, upsertPage, getPage, sha256 } from './record.js';
 import { DEMO_FIX_APPROVAL } from './lib/sample.js';
 import { makeTools } from './agent/tools.js';
@@ -48,17 +49,18 @@ async function recordStatus(config) {
   const out = [];
   for (const [release, rec] of Object.entries(config.records ?? {})) {
     const so = config.signoffs?.[release];
-    let changed = null;
+    let page = null;
     let error = null;
     if (so) {
       try {
-        const page = await getPage(so.pageId);
-        changed = page.version !== so.version || sha256(page.storage) !== so.sha256;
+        const p = await getPage(so.pageId);
+        page = { version: p.version, sha256: sha256(p.storage) };
       } catch (e) {
-        error = e.message;
+        error = e.message; // shown as "could not verify", never as "unchanged" (#70)
       }
     }
-    out.push({ release, ...rec, signoff: so ?? null, changedSinceSignoff: changed, error });
+    const state = signoffState(so, page);
+    out.push({ release, ...rec, signoff: so ?? null, signoffState: state, changedSinceSignoff: state === 'changed', error });
   }
   return out;
 }
@@ -172,7 +174,7 @@ resolver.define('getProject', async ({ payload }) => {
     gaps: s.traces.flatMap((t) => t.gaps.map((g) => ({ ...g, requirement: t.issue.key }))),
     requirements: s.traces.map((t) => ({ key: t.issue.key, summary: t.issue.summary, url: t.issue.url, status: t.issue.status, gaps: t.gaps.length })),
     releases: [...new Set(s.history.changes.map((c) => c.release).filter(Boolean))].sort(),
-    records: await recordStatus(s.config).catch(() => []),
+    records: await recordStatus(s.config).catch((e) => (console.warn(`record status failed: ${e.message}`), [])),
     historySource: historySource(s.history),
   };
 });
