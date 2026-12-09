@@ -298,7 +298,7 @@ app:
   # Required for rovo:skill from 5 Jan 2027 (forge lint warned until this was added).
   rovo:
     tag: prov
-    description: "Prove how AI-written code was checked: trace regulated requirements to changes, approvals and tests"
+    description: "Show how AI-written code was checked: trace regulated requirements to changes, approvals and tests"
     keywords:
       - ai-attribution
       - change-control
