@@ -76,7 +76,7 @@ Regulated software teams now ship code written by Rovo Dev, Copilot, Claude Code
 
 ## Demo (under 5 minutes)
 
-The shot-by-shot script is `docs/DEMO.md` (about 4:12). The outline below is the original plan; the script replaces the advisor opening, which we don't have, with the change itself.
+The shot-by-shot script is `docs/DEMO.md` (about 4:12). The outline below is the original plan and is superseded by the script: there is no advisor to open with, and the script names no third-party products.
 
 Plain language throughout: "the pump stops insulin when the tube is blocked", not "occlusion alarm risk control".
 

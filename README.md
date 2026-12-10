@@ -4,7 +4,7 @@ Show how AI-written code was checked, before the auditor asks.
 
 Provenance labels every code change linked to a requirement as human, AI-assisted, AI-authored or unknown, and shows which evidence set the label. AI-written or unknown changes on a risk control need three things before the requirement can be marked "Verified": approval by a human who did not run the agent, a linked test that passed after the merge, and a reviewer qualified for the risk class. See `docs/PRD.md` and `docs/adr/`.
 
-> Status (10 Dec 2026): each step has been done by hand on our dev site, though not in one sitting in this order. "Changed since sign-off" after editing the record page was checked on 9–10 Dec. Not checked yet: the whole walk on a clean site by someone outside the team (#12), and the Auditor agent answering on a real model (its live eval is the next run; until then the one-call answer is the fallback). See `docs/PROGRESS.md`.
+> Status (10 Dec 2026): each step has been done by hand on our dev site, though not in one sitting in this order. Sign-off checks (an edit before sign-off, a changed project property) were checked on 9–10 Dec. Not checked yet in the current version: "changed since sign-off" after editing the record page, the whole walk on a clean site by someone outside the team (#12), and the Auditor agent answering on a real model (its live eval is the next run; until then the one-call answer is the fallback). See `docs/PROGRESS.md`.
 
 ## Try it (judge steps)
 
@@ -121,4 +121,4 @@ Where state is kept:
 - **Jira project properties:** the change history, the reviewer groups, the record page links, and a copy of each sign-off for display.
 - **Forge storage:** the trusted sign-off, the mark of the page Provenance generated, the kept copy of the signed-off page, pull request diffs, and agent runs.
 
-If the copy in the project property differs from the one in Forge storage, the record shows "could not verify" (ADR 0003).
+If the copy in the project property differs from the one in Forge storage, the record shows a warning instead of "unchanged" (ADR 0003). Diffs are kept for 90 days.
