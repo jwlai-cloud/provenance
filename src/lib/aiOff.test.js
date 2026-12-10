@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { runScenario } from '@codegeist/agent/evals.js';
 import { memoryKvs } from '@codegeist/agent/testing.js';
 import { createLlm } from '@codegeist/llm';
-import { dailyCap } from './cap.js';
+import { readFileSync, readdirSync } from 'node:fs';
+import { dailyCap, aiOff } from './cap.js';
 import { evidenceAgentConfig } from '../agent/evidence.js';
 import { auditorAgentConfig } from '../agent/auditor.js';
 import { scenarios } from '../agent/evals/scenarios.js';
@@ -41,4 +42,24 @@ test('AI off: the record summary and the one-call Auditor answer use the rule-ba
   assert.equal(chat.calls, 0);
   assert.equal(r.source, 'fallback');
   assert.match(r.reason, /daily cap reached/);
+});
+
+test('aiOff is true only for LLM_DAILY_CAP=0', () => {
+  assert.equal(aiOff({ LLM_DAILY_CAP: '0' }), true);
+  for (const v of [undefined, '', '20', 'off', '-1']) assert.equal(aiOff({ LLM_DAILY_CAP: v }), false, String(v));
+});
+
+test('every model call path is wired to the cap (record, Evidence agent, Auditor agent, live evals)', () => {
+  const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  assert.match(src('../record.js'), /createLlm\(\{[^}]*dailyCap: dailyCap\(\)/);
+  assert.match(src('../agent/run.js'), /dailyCap: dailyCap\(\)/);
+  assert.match(src('../agent/auditorRun.js'), /dailyCap: dailyCap\(\)/);
+  const live = src('../agent/evals/live.js');
+  assert.equal((live.match(/\.\.\.offCap\(\)/g) ?? []).length, 2, 'both eval suites stop when AI is off');
+  // No other file talks to the model directly: a new caller must be added here, with its cap.
+  const root = new URL('../', import.meta.url);
+  const callers = readdirSync(root, { recursive: true })
+    .filter((f) => f.endsWith('.js') && !f.endsWith('.test.js') && readFileSync(new URL(f, root), 'utf8').includes("from '@forge/llm'"))
+    .sort();
+  assert.deepEqual(callers, ['agent/auditorRun.js', 'agent/evals/live.js', 'agent/run.js', 'record.js']);
 });

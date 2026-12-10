@@ -12,9 +12,13 @@ import { requireVerdict } from '../verdict.js';
 import { auditorAgentConfig } from '../auditor.js';
 import { auditorScenarios } from './auditorScenarios.js';
 import { prefixKvs } from './prefixKvs.js';
+import { aiOff } from '../../lib/cap.js';
+
+// AI off (LLM_DAILY_CAP=0) stops evals too: every run stops before its first model call (#94).
+const offCap = () => (aiOff() ? { dailyCap: 0 } : {});
 
 const evals = liveEvalHandlers({
-  agentConfig: evidenceAgentConfig({}), // tools are replaced by each scenario's fixtures
+  agentConfig: { ...evidenceAgentConfig({}), ...offCap() }, // tools are replaced by each scenario's fixtures
   scenarios,
   chat: requireVerdict(chat), // same model call as the app (#54)
   kvs,
@@ -26,7 +30,7 @@ export const liveEvalsRun = (event) => evals.consumer(event); // the shared hand
 
 // The Auditor agent's evals (#23): their own trigger and queue, and their results under auditor-evals:status:<n>.
 const auditorEvalHandlers = liveEvalHandlers({
-  agentConfig: auditorAgentConfig({}),
+  agentConfig: { ...auditorAgentConfig({}), ...offCap() },
   scenarios: auditorScenarios,
   chat,
   kvs: prefixKvs(kvs, 'auditor-evals'),

@@ -290,6 +290,6 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - Not checked: the script read aloud with a stopwatch (estimated at 150 words a minute); the walk on a clean site, which recording needs (no reset button).
 
 ## 2026-12-10 — cost controls (#94)
-- AI-off switch: the existing `LLM_DAILY_CAP=0`. New test `src/lib/aiOff.test.js`: at 0, the Evidence and Auditor agents make no model call and stop with "daily cap of 0 model calls reached", and the record summary and one-call answer use the rule-based fallback. No new variable needed.
+- AI-off switch: the existing `LLM_DAILY_CAP=0`. New test `src/lib/aiOff.test.js`: at 0, the Evidence and Auditor agents make no model call and stop with "daily cap of 0 model calls reached", and the record summary and one-call answer use the rule-based fallback. No new variable needed. Review fix: live evals ignored the cap; now they stop when AI is off (they stay outside the daily cap otherwise, behind `EVAL_TOKEN`, which production doesn't have). A test checks that every `@forge/llm` caller is wired to the cap.
 - Production: `LLM_DAILY_CAP=20` set (`forge variables list -e production`). It applies on the next production deploy. Code default unchanged (50).
 - README: "Cost controls" section (cap, AI off and how to flip it, sharing off blocks new installs).
