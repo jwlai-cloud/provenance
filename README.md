@@ -98,6 +98,16 @@ forge logs -e development --since 15m
 - `npm test` also replays 13 Evidence agent scenarios and 10 Auditor agent scenarios with saved model replies, so it costs nothing. The paid run against the real model happens once per sprint.
 - `vendor/llm` and `vendor/agent` are copies of the model wrapper and the agent runtime shared by our four apps. Their source is in the team hub repo; do not edit the copies here.
 
+## Cost controls
+
+Every model call is billed to the app owner, not to the site that installed it. Three controls limit that:
+
+- **Daily cap.** `LLM_DAILY_CAP` is the number of model calls per installation per day, shared by the Evidence agent, the Auditor agent, the one-call Auditor answer and the record summary. Production is set to **20**. Development uses the default of 50 unless it's set. It is a whole number from 0 to 1000.
+- **AI off.** Set the cap to 0: `forge variables set -e production LLM_DAILY_CAP 0`, then `forge deploy -e production`. Both agents stop before their first model call with "daily cap of 0 model calls reached". The record and the Auditor answer fall back to the rule-based summary. Everything else (labels, gaps, the "Verified" gate, sign-off) does not use the model and keeps working. To turn AI back on, set the cap again (for example to 20) and deploy. A test checks that 0 means no model calls (`src/lib/aiOff.test.js`).
+- **Sharing.** Turning off the app's sharing link in the developer console stops new installations. Sites that already installed it keep it, under the cap.
+
+A changed variable takes effect on the next deploy to that environment.
+
 ## Where things are
 
 | Path | What |

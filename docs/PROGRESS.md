@@ -288,3 +288,8 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - `docs/DEMO.md`: 10 beats, about 4:38, about 560 words of voice-over. The differentiator is Jira refusing "Mark verified" on PROV-1 with Provenance's two reasons, held for 4 seconds. Forge call-out names the real modules; Audit Prep in Rovo is the Rovo Agents beat, marked "confirm after the eval". Before-recording checklist and the gaps are at the end.
 - README: status line updated to December; the eval replay line fixed; where state is kept now matches the code (sign-offs in Forge storage, a display copy in the project property). PRD: the "3 minutes" left over from the first plan is now "under 5 minutes", and the demo outline points at the script.
 - Not checked: the script read aloud with a stopwatch (estimated at 150 words a minute); the walk on a clean site, which recording needs (no reset button).
+
+## 2026-12-10 — cost controls (#94)
+- AI-off switch: the existing `LLM_DAILY_CAP=0`. New test `src/lib/aiOff.test.js`: at 0, the Evidence and Auditor agents make no model call and stop with "daily cap of 0 model calls reached", and the record summary and one-call answer use the rule-based fallback. No new variable needed.
+- Production: `LLM_DAILY_CAP=20` set (`forge variables list -e production`). It applies on the next production deploy. Code default unchanged (50).
+- README: "Cost controls" section (cap, AI off and how to flip it, sharing off blocks new installs).
