@@ -4,6 +4,10 @@
 export const DEFAULT_DAILY_CAP = 50;
 const MAX_DAILY_CAP = 1000; // a typo must not raise spending without limit
 
+// AI off (#94): LLM_DAILY_CAP=0. Live evals are not under the daily cap (they run on dev behind
+// EVAL_TOKEN, and a suite needs more calls than a day's cap), but they stop when AI is off.
+export const aiOff = (env = process.env) => dailyCap(env, () => {}) === 0;
+
 export function dailyCap(env = process.env, warn = console.warn) {
   const raw = String(env.LLM_DAILY_CAP ?? '').trim();
   if (raw === '') return DEFAULT_DAILY_CAP;

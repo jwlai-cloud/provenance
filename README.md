@@ -98,6 +98,16 @@ forge logs -e development --since 15m
 - `npm test` also replays 13 Evidence agent scenarios and 10 Auditor agent scenarios with saved model replies, so it costs nothing. The paid run against the real model happens once per sprint. Last run, 10 Dec 2026: Evidence agent 10 of 13, Auditor agent 7 of 10, $1.51 for both; the failures are in #91 and #93.
 - `vendor/llm` and `vendor/agent` are copies of the model wrapper and the agent runtime shared by our four apps. Their source is in the team hub repo; do not edit the copies here.
 
+## Cost controls
+
+Every model call is billed to the app owner, not to the site that installed it. Three controls limit that:
+
+- **Daily cap.** `LLM_DAILY_CAP` is the number of model steps per installation per day, shared by the Evidence agent, the Auditor agent, the one-call Auditor answer and the record summary. Production is set to **20**. Development uses the default of 50 unless it's set. It is a whole number from 0 to 1000. The cap is per installation, so the total grows with the number of sites that install the app. An Evidence run can also make up to 2 short follow-up calls outside the cap, asking for its verdict.
+- **AI off.** Set the cap to 0: `forge variables set -e production LLM_DAILY_CAP 0`, then `forge deploy -e production`. Both agents stop before their first model call with "daily cap of 0 model calls reached". The record and the Auditor answer fall back to the rule-based summary. Live evals stop too. Everything else in Provenance (labels, gaps, the "Verified" gate, sign-off) does not use the model and keeps working. Rovo Chat itself runs on Atlassian's model, not on this cap; Provenance's Rovo actions do use it. To turn AI back on, set the cap again (for example to 20) and deploy. A test checks that 0 means no model calls (`src/lib/aiOff.test.js`).
+- **Sharing.** Turning off the app's sharing link in the developer console stops new installations. Sites that already installed it keep it, under the cap.
+
+A changed variable takes effect on the next deploy to that environment. Live evals run outside the daily cap, behind `EVAL_TOKEN`; production has no `EVAL_TOKEN`, so its eval triggers refuse every request.
+
 ## Where things are
 
 | Path | What |
