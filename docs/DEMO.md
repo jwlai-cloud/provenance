@@ -63,7 +63,7 @@ Beats 3–7 change the demo state and there is no reset, so record them in one p
 
 ### 6. Audit Prep in Rovo (2:15–2:57), the Rovo Agents bonus
 
-> **Confirmed by the eval (10 Dec 2026).** The Auditor agent passed 7 of 10 scenarios on the real model, including this exact demo question (A1). The three failures are expectations stricter than the answers (#91), none on the demo path. Keep the agent path. The fallback stays: if a take goes wrong, set the Forge variable `AUDIT_ANSWER_MODE=single` (the one-call answer) and drop "multi-step" from the voice-over.
+> **Passed once in the eval (10 Dec 2026).** The Auditor agent passed 7 of 10 scenarios on the real model, including this exact demo question (A1), in one run, called directly rather than through Rovo. None of the three failures is on the demo path (#91). Keep the agent path. The fallback stays: if a take goes wrong, set the Forge variable `AUDIT_ANSWER_MODE=single` (the one-call answer) and drop "multi-step" from the voice-over.
 
 - **On screen:** Rovo Chat → agent picker → **Audit Prep**. Click the starter **"Auditor mode: show every AI-written change to alarm handling in release 2.3"**. Scroll the answer: claims citing their rows (work item keys are links; change, approval and test run IDs are shown as code), then the **Rule check** section, where PR-112 shows its two open gaps.
 - **Click path:** Ask Rovo → agent name → search "Audit" → Audit Prep → starter.
@@ -111,7 +111,7 @@ The demo data and two screens show third-party product names. Crop them, as note
 - **Reviewer groups:** the Class C group on the Provenance page still lists Dana Lee, or the demo approval won't clear the "qualified" gap.
 - **Confluence:** the app is added to Confluence on the same site, and the space PROVDEMO can be written.
 - **Auditor eval:** passed the demo question on 10 Dec (see beat 6); rehearse beat 6 once in Rovo before recording.
-- **Variables:** `LLM_DAILY_CAP` unset (50 calls a day) or raised for the day: the Evidence run, the record summary and up to 6 calls per Auditor question share it, and retakes add up. `AUDIT_ANSWER_MODE` unset unless the eval is not green. Check with `forge variables list -e development`.
+- **Variables:** `LLM_DAILY_CAP` unset (50 calls a day) or raised for the day: the Evidence run, the record summary and up to 6 calls per Auditor question share it, and retakes add up. `AUDIT_ANSWER_MODE` unset, unless beat 6 misbehaves in the rehearsal: then `single`. Check with `forge variables list -e development`.
 - **Rovo:** Audit Prep enabled for the account (Browse agents). Start a new chat so the latest prompt is used.
 - **Browser:** zoom 110–125% so text reads on video; hide bookmarks and other tabs; notifications off.
 - **Takes:** beats 1, 2, 8, 9 and 10 can be separate clips. Beats 3–7 change state: record them in one pass.
