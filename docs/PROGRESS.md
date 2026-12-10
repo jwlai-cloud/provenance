@@ -293,3 +293,15 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - AI-off switch: the existing `LLM_DAILY_CAP=0`. New test `src/lib/aiOff.test.js`: at 0, the Evidence and Auditor agents make no model call and stop with "daily cap of 0 model calls reached", and the record summary and one-call answer use the rule-based fallback. No new variable needed. Review fix: live evals ignored the cap; now they stop when AI is off (they stay outside the daily cap otherwise, behind `EVAL_TOKEN`, which production doesn't have). A test checks that every `@forge/llm` caller is wired to the cap.
 - Production: `LLM_DAILY_CAP=20` set (`forge variables list -e production`). It applies on the next production deploy. Code default unchanged (50).
 - README: "Cost controls" section (cap, AI off and how to flip it, sharing off blocks new installs).
+
+## 2026-12-10 — live eval, Sprint end (paid, one run each)
+- Dev 2.119.0, main 10e5b68, through the hub's `scripts/live-evals.sh` with a fresh encrypted `EVAL_TOKEN`, one repeat, both suites in parallel (Auditor started about 20 s after). No re-runs. Total cost **$1.51** (23 `evalCost` lines; budget $2.00).
+- **Evidence agent: 10 of 13 passed, 0 not run** (Sprint 2 was 8 of 10).
+- **Auditor agent: 7 of 10 passed, 0 not run.** First real-model run. A1, the demo question ("every AI-written change to alarm handling in release 2.3"), passed. The default stays the agent path; `AUDIT_ANSWER_MODE=single` stays the fallback.
+- Failures: five are expectations stricter than the answers (#91); Evidence 11 is also a real flaw (#93):
+  - Evidence 1 and 3: the "claims a gap is closed" check flagged "Neither proposal closes its gap" (negation not caught) and a true "no open gaps" on a change that meets every condition.
+  - Evidence 11: expected a get_change call (too strict: it used trace_requirement and get_diff and recorded the right verdict). But its answer cited the record_safety_call and record_verdict results, which aren't citable, so grounding dropped the diff, no-proposals and verdict claims (#93).
+  - Auditor A8: for a change not in the history it tried get_change, cited the failure and said so; the scenario expected find_changes and a PR-112 citation.
+  - Auditor A9: did not cite the requirement PROV-4 (it cited the change and its approval). Whether it must is still open (#91).
+  - Auditor A10: 5 model calls against the scenario's limit of 3 (agent budget is 6): a cost signal against the shared daily cap. Its answer also says "sufficiently verified" next to "no recorded test runs" without reconciling them.
+- Not checked: the Auditor agent answering in Rovo Chat on the real model (the eval runs the agent directly); do it in the demo rehearsal.
