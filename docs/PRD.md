@@ -63,7 +63,7 @@ Regulated software teams now ship code written by Rovo Dev, Copilot, Claude Code
 - Auditor answers through the agent loop, plus golden evals (#23). **Kept,** because it is the Agents story. The current one-call Auditor mode stays as the fallback. **Trigger:** if the agent-loop answer doesn't pass its live eval at the S5 sprint-end run (16 Dec), the demo uses the one-call mode.
 
 **Deferred** (moved to the Backlog milestone)
-- SOX/DORA preset (#9: same check, finance wording: change author, approver, segregation of duties). It adds a second vocabulary to a demo that has to land one story in 3 minutes, and the QA/RA advisor check is still open. If the advisor says authorship doesn't matter to medical device auditors, the kill criterion below switches the whole framing to SOX, which is a rewrite of the wording, not a preset. So plan B is accepted as unprepared: if it is needed, it costs a wording pass across the app and the demo.
+- SOX/DORA preset (#9: same check, finance wording: change author, approver, segregation of duties). It adds a second vocabulary to a demo that has to land one story in under 5 minutes, and the QA/RA advisor check is still open. If the advisor says authorship doesn't matter to medical device auditors, the kill criterion below switches the whole framing to SOX, which is a rewrite of the wording, not a preset. So plan B is accepted as unprepared: if it is needed, it costs a wording pass across the app and the demo.
 
 **Could** (not before submit: none is in the demo script)
 - Xray or Zephyr test results instead of the built-in Test issue type
@@ -75,6 +75,8 @@ Regulated software teams now ship code written by Rovo Dev, Copilot, Claude Code
 - GitHub
 
 ## Demo (under 5 minutes)
+
+The shot-by-shot script is `docs/DEMO.md` (about 4:12). The outline below is the original plan; the script replaces the advisor opening, which we don't have, with the change itself.
 
 Plain language throughout: "the pump stops insulin when the tube is blocked", not "occlusion alarm risk control".
 

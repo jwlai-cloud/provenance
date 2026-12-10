@@ -283,3 +283,8 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - Deferred: item 10, test results from the Pipelines step. It's optional, a judge can't trigger a real Pipelines run, and the Pipelines secret is readable by anyone who can run pipelines, so CI test results would need to be marked unverified (not closing gaps) or use a separate trusted source. Decide after the eval.
 - Dev runs main (ea3504f) plus #88; checked at cap 0: regenerate and sign-off of 2.2 ("unchanged"), one Audit Prep auditor question with its Rule check. Cap removed.
 - Next, before the eval: sync the shared agent runtime from hub 097b56e (agent.view and describe), as Departure Kit did.
+
+## 2026-12-10 — demo video script (#89)
+- `docs/DEMO.md`: 10 beats, about 4:12, about 550 words of voice-over. The differentiator is Jira refusing "Mark verified" on PROV-1 with Provenance's two reasons, held for 4 seconds. Forge call-out names the real modules; Audit Prep in Rovo is the Rovo Agents beat, marked "confirm after the eval". Before-recording checklist and the gaps are at the end.
+- README: status line updated to December; the eval replay line fixed; where state is kept now matches the code (sign-offs in Forge storage, a display copy in the project property). PRD: the "3 minutes" left over from the first plan is now "under 5 minutes", and the demo outline points at the script.
+- Not checked: the script read aloud with a stopwatch (estimated at 150 words a minute); the walk on a clean site, which recording needs (no reset button).

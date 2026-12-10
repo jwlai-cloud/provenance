@@ -4,7 +4,7 @@ Show how AI-written code was checked, before the auditor asks.
 
 Provenance labels every code change linked to a requirement as human, AI-assisted, AI-authored or unknown, and shows which evidence set the label. AI-written or unknown changes on a risk control need three things before the requirement can be marked "Verified": approval by a human who did not run the agent, a linked test that passed after the merge, and a reviewer qualified for the risk class. See `docs/PRD.md` and `docs/adr/`.
 
-> Status: each step was done by hand on our dev site (12–13 Nov 2026), though not in one sitting in this order. Not checked yet: "changed since sign-off" after editing the record page, and the whole walk on a clean site by someone outside the team (#12). See `docs/PROGRESS.md`.
+> Status (10 Dec 2026): each step has been done by hand on our dev site, though not in one sitting in this order. "Changed since sign-off" after editing the record page was checked on 9–10 Dec. Not checked yet: the whole walk on a clean site by someone outside the team (#12), and the Auditor agent answering on a real model (its live eval is the next run; until then the one-call answer is the fallback). See `docs/PROGRESS.md`.
 
 ## Try it (judge steps)
 
@@ -95,7 +95,7 @@ forge logs -e development --since 15m
 - A scope change is a major version. Add `--approve MAJOR_VERSION_RULE` to `forge deploy`, then upgrade both installs.
 - Every model call costs money; there is no free allowance. The cap is 50 calls per install per day, shared by the record summary, Audit Prep's answers and the Evidence agent (`src/lib/cap.js`). At the cap the record uses a plain summary, and an agent run stops with "daily cap reached". To change it, set the Forge variable `LLM_DAILY_CAP` and deploy again, for example `forge variables set -e development LLM_DAILY_CAP 0`. It must be a whole number from 0 to 1000; when it is unset or not valid, the cap is 50. 0 turns model calls off, but a record summary already in the cache is still shown.
 - Auditor mode answers through the Auditor agent, a multi-step run over the read tools: up to 6 model calls per question, from the same daily cap. It falls back to the one-call answer (one model call over the same evidence rows, or a rule-based summary when the model can't run, for example at the daily cap) when the agent can't start, or when its run ends without a cited answer. If that happens late in the request, Rovo gets the fallback on its next `check_audit_answer`. A run that is slow or queued is not a fallback: Rovo is told to ask again with `check_audit_answer`; the prompt asks it to check at most 3 times. The answer says which path made it ("via": "agent" or "one call"); a fallback also has a note saying why. Set the Forge variable `AUDIT_ANSWER_MODE` to `single` to always use the one-call answer: faster, and the safer choice for a demo if the Auditor agent's live eval is not green.
-- `npm test` also replays 13 Evidence agent and 10 Auditor agent scenarios for the Evidence agent, using saved model replies, so it costs nothing. The paid run against the real model happens once per sprint.
+- `npm test` also replays 13 Evidence agent scenarios and 10 Auditor agent scenarios with saved model replies, so it costs nothing. The paid run against the real model happens once per sprint.
 - `vendor/llm` and `vendor/agent` are copies of the model wrapper and the agent runtime shared by our four apps. Their source is in the team hub repo; do not edit the copies here.
 
 ## Where things are
@@ -116,4 +116,9 @@ forge logs -e development --since 15m
 | `prompts/agent.txt` | Audit Prep agent prompt |
 | `skills/trace-regulated-changes/` | `rovo:skill` packaging the trace actions |
 
-Shared state (change history, reviewer groups, sign-offs) is stored in Jira project properties, because Forge storage is split between Jira and Confluence: what the Jira side stores, the Confluence side cannot read.
+Where state is kept:
+
+- **Jira project properties:** the change history, the reviewer groups, the record page links, and a copy of each sign-off for display.
+- **Forge storage:** the trusted sign-off, the mark of the page Provenance generated, the kept copy of the signed-off page, pull request diffs, and agent runs.
+
+If the copy in the project property differs from the one in Forge storage, the record shows "could not verify" (ADR 0003).
