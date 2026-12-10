@@ -63,7 +63,7 @@ Beats 3–7 change the demo state and there is no reset, so record them in one p
 
 ### 6. Audit Prep in Rovo (2:15–2:57), the Rovo Agents bonus
 
-> **Confirm after the eval.** The Auditor agent has not yet answered on a real model; its live eval is the next run. Record this beat only after it. If the eval is not green, set the Forge variable `AUDIT_ANSWER_MODE=single` (the one-call answer) and drop "multi-step" from the voice-over.
+> **Passed once in the eval (10 Dec 2026).** The Auditor agent passed 7 of 10 scenarios on the real model, including this exact demo question (A1), in one run, called directly rather than through Rovo. None of the three failures is on the demo path (#91). Keep the agent path. The fallback stays: if a take goes wrong, set the Forge variable `AUDIT_ANSWER_MODE=single` (the one-call answer) and drop "multi-step" from the voice-over.
 
 - **On screen:** Rovo Chat → agent picker → **Audit Prep**. Click the starter **"Auditor mode: show every AI-written change to alarm handling in release 2.3"**. Scroll the answer: claims citing their rows (work item keys are links; change, approval and test run IDs are shown as code), then the **Rule check** section, where PR-112 shows its two open gaps.
 - **Click path:** Ask Rovo → agent name → search "Audit" → Audit Prep → starter.
@@ -110,15 +110,15 @@ The demo data and two screens show third-party product names. Crop them, as note
 - **Shared runtime:** sync the agent runtime from hub 097b56e (agent.view and describe) before recording; the approval card titles change with it. Then re-check beat 5's on-screen text.
 - **Reviewer groups:** the Class C group on the Provenance page still lists Dana Lee, or the demo approval won't clear the "qualified" gap.
 - **Confluence:** the app is added to Confluence on the same site, and the space PROVDEMO can be written.
-- **Auditor eval:** beat 6 waits for the Auditor agent's live eval result (see beat 6).
-- **Variables:** `LLM_DAILY_CAP` unset (50 calls a day) or raised for the day: the Evidence run, the record summary and up to 6 calls per Auditor question share it, and retakes add up. `AUDIT_ANSWER_MODE` unset unless the eval is not green. Check with `forge variables list -e development`.
+- **Auditor eval:** passed the demo question on 10 Dec (see beat 6); rehearse beat 6 once in Rovo before recording.
+- **Variables:** `LLM_DAILY_CAP` unset (50 calls a day) or raised for the day: the Evidence run, the record summary and up to 6 calls per Auditor question share it, and retakes add up. `AUDIT_ANSWER_MODE` unset, unless beat 6 misbehaves in the rehearsal: then `single`. Check with `forge variables list -e development`.
 - **Rovo:** Audit Prep enabled for the account (Browse agents). Start a new chat so the latest prompt is used.
 - **Browser:** zoom 110–125% so text reads on video; hide bookmarks and other tabs; notifications off.
 - **Takes:** beats 1, 2, 8, 9 and 10 can be separate clips. Beats 3–7 change state: record them in one pass.
 
 ## Gaps (claims not yet true or not yet checked)
 
-- **Auditor agent on a real model:** not seen yet. Its live eval is the next run. Beat 6 is scripted for the agent path, with the one-call fallback ready.
+- **Auditor agent on a real model:** its live eval passed the demo question (10 Dec, 7 of 10 overall). It has not yet been seen answering in Rovo Chat on the real model: check it in the rehearsal.
 - **"Changed since sign-off" after an edit:** shown by the code and unit tests, and edits before sign-off and a changed project property were checked on the dev site (9 Dec). An edit after sign-off on the site has not been checked in the current version: do it in the rehearsal.
 - **No demo reset:** recording needs a clean site or a hand edit of the project property.
 - **Evidence agent proposals:** chosen by the model, so they can differ per run. The approval cards show tool names until the runtime sync.
