@@ -97,21 +97,27 @@ Beats 3–7 change the demo state and there is no reset, so record them in one p
 
 The demo data uses invented names only (#97): the agent account is **Pumpline Agent** and the AI assistant in PR-118's co-author trailer is **Pumpline Assist [bot]**. The Provenance page says "the model", not a vendor. Atlassian products (Jira, Confluence, Rovo, Bitbucket, Forge) are the platform the video must show. The voice-over names no third-party products.
 
-Load demo data refreshes the names on a site loaded before #97. A site with real Bitbucket test changes (like the dev site) still shows real tool names on those: record on a clean site (see "Before recording"). PR-121's label shows "Rovo Dev", an Atlassian product, which is fine.
+Load demo data refreshes the names on a site loaded before #97. The Bitbucket test changes that named real tools were removed from PROV's history on 15 Dec. PR-121's label shows "Rovo Dev", an Atlassian product, which is fine.
 
 ## Before recording
 
-- **Site:** use a second, clean test site as the main option: install the development build there (Jira and Confluence, one installation), then **Load demo data**. The dev site (one-atlas-vzzq) has leftovers from testing: PR-112's gaps already closed, an earlier agent run and its comment and task, Bitbucket test changes (they appear in Changes, in the Rule check and in a 90% coverage), and signed-off records.
-- **Dev site (one-atlas-vzzq), state on 15 Dec:** reset without model spend. Dana Lee's approval on PR-112, RUN-3 and the Bitbucket test changes are removed (backup in the project property `provenance-history-backup-20261215`), PROV-1 is back in To Do, and the demo names are the invented ones. PROV-1 shows 2 gaps; coverage is 80%. Still to do there before recording:
-  - **End the old Evidence run on PROV-1.** It waits for approval on a removed Bitbucket test change, which hides "Ask the Evidence agent about PR-112". Click **Reject** on its pending proposals (the run then finishes, which may use one model step).
-  - **Old comments and task:** PROV-1 has 7 Provenance comments from November testing (one names a Bitbucket test PR), and PROV-3 links to task PROV-9. Delete them in Jira, or keep the activity section off screen.
-  - **Release 2.2** shows "⚠️ changed since sign-off" (checked on 15 Dec). It's harmless in beat 8; regenerate it if you want it clean.
-  - **Jira sidebar** lists recommended third-party Jira apps by name: collapse the sidebar or crop it.
-- **Shared runtime:** sync the agent runtime from hub 097b56e (agent.view and describe) before recording; the approval card titles change with it. Then re-check beat 5's on-screen text.
+- **Site and install:** record on the **production** install on one-atlas-vzzq (2.0.0, installed 15 Dec on Jira and Confluence as one installation). The development install was uninstalled, so the app shows as "Provenance" with no DEV badge. State on 15 Dec, set up without model spend:
+  - Load demo data ran on production. PROV-1 is in To Do with 2 gaps, coverage is 80%, and the demo names are the invented ones.
+  - The Provenance panel was added to PROV-1 and PROV-3, so it shows without clicking the apps button. PROV-1's panel shows "Ask the Evidence agent about PR-112" and "No agent run yet" (the dev install's old run went with its storage).
+  - The "Mark verified" validator in the demo workflow pointed at the dev install; it now points at production. Checked: "Mark verified" on PROV-1 is refused with Provenance's two reasons.
+  - Production posted a fresh "verification gap opened" comment on PROV-1 for beat 1.
+  - Audit Prep shows once in the Rovo agent picker.
+- **Still to do right before recording:**
+  - **Raise the production cap** for the recording day (the coordinator does this). Production runs with `LLM_DAILY_CAP=20`, and one walk-through is close to that, plus retakes.
+  - **Old comments and task:** PROV-1 still has 7 Provenance comments from November testing (one names a Bitbucket test PR), and PROV-3 links to task PROV-9. Delete them in Jira, or keep the activity section off screen.
+  - **Release 2.2** shows "⚠️ changed since sign-off" (checked on 15 Dec) and 2.3 shows "signed before sign-offs were kept in Forge storage". Beat 8 regenerates 2.3, so this is fine; regenerate 2.2 if you want it clean.
+  - **Jira sidebar** lists recommended third-party Jira apps by name ("GitHub Copilot for Jira", "Cursor"): collapse the sidebar or crop it.
+  - **Rehearse beat 6** once in Rovo (it uses model calls).
+- **Change history backup:** the pre-reset history is in the PROV project property `provenance-history-backup-20261215`.
 - **Reviewer groups:** the Class C group on the Provenance page still lists Dana Lee, or the demo approval won't clear the "qualified" gap.
 - **Confluence:** the app is added to Confluence on the same site, and the space PROVDEMO can be written.
 - **Auditor eval:** passed the demo question on 10 Dec (see beat 6); rehearse beat 6 once in Rovo before recording.
-- **Variables:** `LLM_DAILY_CAP` unset (50 calls a day) or raised for the day: the Evidence run, the record summary and up to 6 calls per Auditor question share it, and retakes add up. `AUDIT_ANSWER_MODE` unset, unless beat 6 misbehaves in the rehearsal: then `single`. Check with `forge variables list -e development`.
+- **Variables (production):** `LLM_DAILY_CAP` is 20; raise it for the day, then set it back to 20 and deploy production. The Evidence run, the record summary and up to 6 calls per Auditor question share it, and retakes add up. `AUDIT_ANSWER_MODE` unset, unless beat 6 misbehaves in the rehearsal: then `single`. A changed variable applies after `forge deploy -e production`. Check with `forge variables list -e production`.
 - **Rovo:** Audit Prep enabled for the account (Browse agents). Start a new chat so the latest prompt is used.
 - **Browser:** zoom 110–125% so text reads on video; hide bookmarks and other tabs; notifications off.
 - **Takes:** beats 1, 2, 8, 9 and 10 can be separate clips. Beats 3–7 change state: record them in one pass.
@@ -119,9 +125,9 @@ Load demo data refreshes the names on a site loaded before #97. A site with real
 ## Gaps (claims not yet true or not yet checked)
 
 - **Auditor agent on a real model:** its live eval passed the demo question (10 Dec, 7 of 10 overall). It has not yet been seen answering in Rovo Chat on the real model: check it in the rehearsal.
-- **"Changed since sign-off" after an edit:** shown by the code and unit tests, and edits before sign-off and a changed project property were checked on the dev site (9 Dec). An edit after sign-off on the site has not been checked in the current version: do it in the rehearsal.
-- **No demo reset:** recording needs a clean site or a hand edit of the project property.
-- **Evidence agent proposals:** chosen by the model, so they can differ per run. The approval cards show tool names until the runtime sync.
-- **Names on screen:** fixed in the demo data (#97); Load demo data refreshes them on an existing site. The dev site also has Bitbucket test changes that name real tools, and older agent comments and tasks: record on a clean site only.
+- **"Changed since sign-off" after an edit:** checked on the site on 15 Dec (release 2.2).
+- **No demo reset:** after a rehearsal that closes the gaps, resetting needs a hand edit of the project property (see the backup above) and Reopen on PROV-1.
+- **Evidence agent proposals:** chosen by the model, so they can differ per run. The approval cards show the tool names (Provenance's tools have no readable descriptions yet).
+- **Names on screen:** fixed in the demo data (#97), and the Bitbucket test changes are removed from PROV's history. The old comments and Jira's sidebar still need handling (see above).
 - **Bitbucket:** the demo uses the bundled sample history. A real Bitbucket pull request works through the webhook but is not shown, and the Pipelines diff step has had no real run.
 - **Coverage number:** 80% on fresh demo data; read it off the screen.
