@@ -51,7 +51,7 @@ test('get_change returns commits with trailers and its label; unknown IDs throw'
   const tools = makeTools(fakeDeps());
   const r = await tools.get_change.run({ changeId: 'PR-118' }, ctx());
   assert.equal(r.label, 'ai-assisted');
-  assert.match(r.commits[0].message, /Co-Authored-By: GitHub Copilot/);
+  assert.match(r.commits[0].message, /Co-Authored-By: Pumpline Assist \[bot\]/);
   await assert.rejects(tools.get_change.run({ changeId: 'PR-999' }, ctx()), /No change PR-999/);
 });
 

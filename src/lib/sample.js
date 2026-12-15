@@ -11,13 +11,15 @@ export const ISSUES = [
   { ref: 'REQ_HISTORY', type: 'Requirement', summary: 'Pump shows the last 30 doses on the history screen', text: 'The user can see the time and size of the last 30 doses.' },
 ];
 
-const p = (name, email) => ({ name, email });
+const p = (name, email, extra = {}) => ({ name, email, ...extra });
 export const PEOPLE = {
   sam: p('Sam Patel', 'sam.patel@pump.example'),
   alex: p('Alex Kim', 'alex.kim@pump.example'),
   dana: p('Dana Lee', 'dana.lee@pump.example'),
   priya: p('Priya Shah', 'priya.shah@pump.example'),
-  claudeCode: p('Claude Code (agent)', 'claude-code-agent@pump.example'),
+  // Invented names only (#97): no third-party product names in the demo. An app user is an agent account,
+  // as Bitbucket marks apps; a [bot] co-author is an AI tool (src/lib/provenance.js).
+  agent: p('Pumpline Agent', 'pumpline-agent@pump.example', { type: 'app_user' }),
 };
 
 export const REVIEWER_GROUPS = {
@@ -55,7 +57,7 @@ export const HISTORY = {
       commits: [
         {
           sha: 'c47d1e88aa',
-          author: PEOPLE.claudeCode,
+          author: PEOPLE.agent,
           date: '2026-10-19T11:00:00Z',
           message: 'Detect a blocked tube from the pressure slope, not a fixed limit\n\nRefs RC_TUBE\nAgent-Logs-Url: https://agents.pump.example/sessions/8812',
         },
@@ -92,7 +94,7 @@ export const HISTORY = {
           sha: 'e02b55f1c3',
           author: PEOPLE.alex,
           date: '2026-10-21T16:00:00Z',
-          message: 'Sound the low-battery alarm at 30 minutes left\n\nRefs RC_BATTERY\nCo-Authored-By: GitHub Copilot <copilot@github.com>',
+          message: 'Sound the low-battery alarm at 30 minutes left\n\nRefs RC_BATTERY\nCo-Authored-By: Pumpline Assist [bot] <pumpline-assist@pump.example>',
         },
       ],
       approvals: [{ ...PEOPLE.priya, at: '2026-10-22T08:00:00Z' }],
@@ -194,7 +196,7 @@ export function mergeDemoHistory(existing, fresh) {
       changes: add(
         old.changes.map((c) => {
           const f = fresh.changes.find((x) => x.id === c.id);
-          return f && !c.origin ? { ...c, url: f.url, title: f.title, ...(f.diff && { diff: f.diff }) } : c; // diff: #21
+          return f && !c.origin ? { ...c, url: f.url, title: f.title, commits: f.commits, ...(f.diff && { diff: f.diff }) } : c; // diff: #21; commits: #97
         }),
         fresh.changes,
         (c) => c.id,

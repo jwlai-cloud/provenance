@@ -28,7 +28,7 @@ Beats 3–7 change the demo state and there is no reset, so record them in one p
 
 ### 1. Cold open (0:00–0:14)
 
-- **On screen:** PROV-1 "Pump stops insulin when the tube is blocked" in Jira, already scrolled to the Provenance panel. Zoom on the PR-112 row: the **ai-authored** lozenge. Crop out the "Label set by" line (it names the agent product). Title text from the first frame: **Provenance**, with the line "AI wrote this safety change. Was it checked?"
+- **On screen:** PROV-1 "Pump stops insulin when the tube is blocked" in Jira, already scrolled to the Provenance panel. Zoom on the PR-112 row: the **ai-authored** lozenge. The "Label set by" line names the invented agent account, Pumpline Agent. Title text from the first frame: **Provenance**, with the line "AI wrote this safety change. Was it checked?"
 - **Click path:** none (pre-opened).
 - **Voice-over (29 words):** "This change to an insulin pump's blocked-tube alarm was written by an AI coding agent. Someone approved it. But not a qualified reviewer, and no test has run since."
 - **Data:** demo data loaded, PR-112's gaps open.
@@ -80,7 +80,6 @@ Beats 3–7 change the demo state and there is no reset, so record them in one p
 ### 8. Record and sign-off (3:25–3:58)
 
 - **On screen:** Provenance page → **Change-control records** → **Generate record** for release 2.3 (it reads **Regenerate record** if a record exists) → **Open the record** (Confluence page: summary, trace matrix, changes, test runs, open gaps, reviewer groups). Back → **Sign off**: the notice "Release 2.3 signed off" with page version and SHA-256. Edit the Confluence page and save. The Provenance page shows **"⚠️ changed since sign-off"**.
-- **Technique:** crop the section's intro text (it names the model vendor).
 - **Waits to cut:** the summary (can take a few minutes), each reload.
 - **Voice-over (54 words):** "At release, Provenance writes the change-control record in Confluence. The tables come from code; the model writes only the summary, and every sentence cites a row. Sign-off stores the page version and a SHA-256 of its body. Provenance doesn't lock the page. If anyone edits it after sign-off, Provenance shows it: changed since sign-off."
 
@@ -96,12 +95,9 @@ Beats 3–7 change the demo state and there is no reset, so record them in one p
 
 ## Names on screen (trademarks)
 
-The demo data and two screens show third-party product names. Crop them, as noted per beat, or rename them in the sample data before recording (a code change, not done here):
+The demo data uses invented names only (#97): the agent account is **Pumpline Agent** and the AI assistant in PR-118's co-author trailer is **Pumpline Assist [bot]**. The Provenance page says "the model", not a vendor. Atlassian products (Jira, Confluence, Rovo, Bitbucket, Forge) are the platform the video must show. The voice-over names no third-party products.
 
-- PR-112 "Label set by" names the agent product (beats 1, 3).
-- PR-118's label source names a coding assistant from its co-author trailer (beats 2, 6).
-- The Provenance page's record section names the model vendor (beat 8).
-- The voice-over names no third-party products.
+Load demo data refreshes the names on a site loaded before #97. A site with real Bitbucket test changes (like the dev site) still shows real tool names on those: record on a clean site (see "Before recording"). PR-121's label shows "Rovo Dev", an Atlassian product, which is fine.
 
 ## Before recording
 
@@ -122,6 +118,6 @@ The demo data and two screens show third-party product names. Crop them, as note
 - **"Changed since sign-off" after an edit:** shown by the code and unit tests, and edits before sign-off and a changed project property were checked on the dev site (9 Dec). An edit after sign-off on the site has not been checked in the current version: do it in the rehearsal.
 - **No demo reset:** recording needs a clean site or a hand edit of the project property.
 - **Evidence agent proposals:** chosen by the model, so they can differ per run. The approval cards show tool names until the runtime sync.
-- **Names on screen:** the sample data shows third-party product names; they must be cropped or renamed.
+- **Names on screen:** fixed in the demo data (#97); Load demo data refreshes them on an existing site. The dev site also has Bitbucket test changes that name real tools, and older agent comments and tasks: record on a clean site only.
 - **Bitbucket:** the demo uses the bundled sample history. A real Bitbucket pull request works through the webhook but is not shown, and the Pipelines diff step has had no real run.
 - **Coverage number:** 80% on fresh demo data; read it off the screen.

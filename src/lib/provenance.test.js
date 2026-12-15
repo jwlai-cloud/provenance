@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { label, runners, checkChange, evaluate, coverage, trailers } from './provenance.js';
+import { label, runners, checkChange, evaluate, coverage, trailers, isAgent } from './provenance.js';
 import { HISTORY, REVIEWER_GROUPS, PEOPLE, withKeys } from './sample.js';
 
 const keys = { REQ_TUBE: 'P-1', RC_TUBE: 'P-2', TEST_TUBE: 'P-3', REQ_BATTERY: 'P-4', RC_BATTERY: 'P-5', TEST_BATTERY: 'P-6', REQ_HISTORY: 'P-7' };
@@ -15,11 +15,11 @@ test('trailers are read from any line', () => {
 
 test('labels follow the source priority and name the source', () => {
   assert.equal(label(byId('PR-112')).label, 'ai-authored');
-  assert.match(label(byId('PR-112')).source, /agent account: Claude Code/);
+  assert.match(label(byId('PR-112')).source, /agent account: Pumpline Agent/);
   assert.equal(label(change([commit(PEOPLE.sam, 'x\nAgent-Logs-Url: https://a/b')])).label, 'ai-authored');
   const assisted = label(byId('PR-118'));
   assert.equal(assisted.label, 'ai-assisted');
-  assert.match(assisted.source, /Co-Authored-By.*Copilot/);
+  assert.match(assisted.source, /Co-Authored-By.*Pumpline Assist \[bot\]/);
   assert.equal(label(change([commit(PEOPLE.sam, 'x\nAssisted-by: claude-code:claude-sonnet-5')])).label, 'ai-assisted');
   assert.equal(label(change([commit(PEOPLE.sam)])).label, 'human');
   assert.equal(label(change([commit(null)])).label, 'unknown');
@@ -189,4 +189,46 @@ test('mergeDemoHistory gives saved sample changes the sample diff, keeps their a
 test('the sample history leaves most of the 30,000-character property for Bitbucket changes (#21)', async () => {
   const { HISTORY } = await import('./sample.js');
   assert.ok(JSON.stringify(HISTORY).length < 8000, `${JSON.stringify(HISTORY).length} chars`);
+});
+
+test('demo data uses invented names only: no third-party product or company names (#97)', async () => {
+  const { HISTORY, PEOPLE, ISSUES } = await import('./sample.js');
+  const text = JSON.stringify({ HISTORY, PEOPLE, ISSUES });
+  assert.doesNotMatch(text, /claude|copilot|anthropic|openai|chatgpt|gemini|cursor|codex|devin|github|gitlab|google|microsoft|amazon/i);
+});
+
+test('reloading demo data refreshes sample commits (new names) and keeps the approvals the user added', async () => {
+  const { HISTORY, PEOPLE, mergeDemoHistory } = await import('./sample.js');
+  const fresh = structuredClone(HISTORY);
+  const old = structuredClone(HISTORY);
+  const pr = old.changes.find((c) => c.id === 'PR-112');
+  pr.commits = pr.commits.map((c) => ({ ...c, author: { name: 'Old Tool (agent)', email: 'old@pump.example' } }));
+  pr.approvals.push({ ...PEOPLE.dana, at: '2026-12-01T00:00:00Z' });
+  const { history } = mergeDemoHistory(old, fresh);
+  const merged = history.changes.find((c) => c.id === 'PR-112');
+  assert.equal(merged.commits[0].author.name, 'Pumpline Agent');
+  assert.ok(merged.approvals.some((a) => a.name === 'Dana Lee'));
+  assert.equal(label(merged).label, 'ai-authored');
+});
+
+test('the invented agent account still counts as an agent, and PR-112 keeps both gaps (#97)', async () => {
+  const { HISTORY, PEOPLE, REVIEWER_GROUPS } = await import('./sample.js');
+  assert.equal(isAgent(PEOPLE.agent), true);
+  const change = HISTORY.changes.find((c) => c.id === 'PR-112');
+  const r = checkChange({ change, riskControl: { key: 'RC_TUBE', riskClass: 'C', testKeys: ['TEST_TUBE'] }, history: HISTORY, reviewerGroups: REVIEWER_GROUPS });
+  assert.deepEqual(r.missing.map((m) => m.code).sort(), ['qualified', 'test']);
+});
+
+test('no third-party product names in on-screen text: UI, record page, prompts, Rovo manifest text (#97)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const files = ['../frontend/home.jsx', '../frontend/panel.jsx', '../record.js', '../../prompts/agent.txt', '../agent/auditor.js', '../agent/evidence.js', '../demo.js'];
+  const names = /\b(claude code|copilot|anthropic|openai|chatgpt|gemini|cursor|codex|devin|github)\b|claude opus/i;
+  for (const f of files) {
+    const hits = read(f).split('\n').filter((l) => names.test(l));
+    assert.deepEqual(hits, [], f);
+  }
+  // The manifest's model id ("claude") is configuration, not shown; its text fields must be clean.
+  const manifestText = read('../../manifest.yml').split('\n').filter((l) => /(description|name|title|conversationStarters|- ")/.test(l));
+  assert.deepEqual(manifestText.filter((l) => names.test(l)), []);
 });
