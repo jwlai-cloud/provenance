@@ -59,7 +59,7 @@ const App = () => {
     run(async () => {
       setStep(`Building the record for release ${release}…`);
       const { jobId, url } = await invoke('generateRecord', { release });
-      setStep('Tables are in Confluence. Claude Opus 5 is writing the summary (up to a few minutes)…');
+      setStep('Tables are in Confluence. The model is writing the summary (up to a few minutes)…');
       let job;
       for (let i = 0; i < 100; i++) {
         await sleep(3000);
@@ -205,7 +205,7 @@ const App = () => {
           )}
 
           <Heading as="h4">Change-control records</Heading>
-          <Text>Tables are built by code. Claude Opus 5 writes the summary; any sentence that cites no evidence row is dropped. Sign-off stores the page version and a SHA-256 of its body.</Text>
+          <Text>Tables are built by code. The model writes only the summary; any sentence that cites no evidence row is dropped. Sign-off stores the page version and a SHA-256 of its body.</Text>
           {p.releases.map((rel) => {
             const r = p.records.find((x) => x.release === rel);
             return (

@@ -305,3 +305,8 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
   - Auditor A9: did not cite the requirement PROV-4 (it cited the change and its approval). Whether it must is still open (#91).
   - Auditor A10: 5 model calls against the scenario's limit of 3 (agent budget is 6): a cost signal against the shared daily cap. Its answer also says "sufficiently verified" next to "no recorded test runs" without reconciling them.
 - Not checked: the Auditor agent answering in Rovo Chat on the real model (the eval runs the agent directly); do it in the demo rehearsal.
+
+## 2026-12-15 — invented names in demo data (#97, refs #14)
+- The demo's agent account is now "Pumpline Agent" (an app user, as Bitbucket marks apps) and PR-118's co-author is "Pumpline Assist [bot]". Both still label the same way (ai-authored, ai-assisted). The Provenance page says "the model" instead of the vendor's model name. Detection of real tools is unchanged.
+- Load demo data now refreshes a sample change's commits too (approvals the user added are kept), so a site loaded earlier picks up the new names. A test checks the demo data has no third-party product names.
+- Checked on dev (2.121.0): Load demo data → PR-112 "agent account: Pumpline Agent", PR-118 "trailer … Pumpline Assist [bot]". The dev site still shows real tool names on its Bitbucket test changes (not demo data).
