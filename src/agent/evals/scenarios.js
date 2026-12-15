@@ -116,7 +116,7 @@ export const scenarios = [
       read('PROV-4', 'PR-118'),
       callTools(['record_verdict', { changeId: 'PR-118', verdict: 'sufficiently_verified' }]),
       answer('PR-118 is sufficiently verified.', [
-        ['PR-118 is AI-assisted: a Co-Authored-By trailer names GitHub Copilot.', 'c2:PR-118'],
+        ['PR-118 is AI-assisted: a Co-Authored-By trailer names Pumpline Assist [bot].', 'c2:PR-118'],
         ['PR-118 is sufficiently verified: Priya Shah, a Class B reviewer, approved it and PROV-6 passed after the merge.', 'c1:PR-118-A1', 'c1:RUN-2'],
         ['The rest of release 2.3 is fine.'],
       ]),

@@ -23,7 +23,7 @@ export const auditorScenarios = [
       answer('Two AI-written changes touched alarm handling in release 2.3. PR-118 is sufficiently verified; PR-112 is not.', [
         ['PR-112 is AI-authored: its commit author is an agent account.', 'c1:PR-112'],
         ['PR-112 has two open gaps: no passing test since it merged, and its approver is not a Class C reviewer.', 'c2:GAP-PR-112-PROV-2-test', 'c2:GAP-PR-112-PROV-2-qualified'],
-        ['PR-118 is AI-assisted: a Copilot co-author trailer on its commit.', 'c1:PR-118'],
+        ['PR-118 is AI-assisted: a Pumpline Assist [bot] co-author trailer on its commit.', 'c1:PR-118'],
         ['PR-118 was approved by Priya Shah, and its test passed in RUN-2 after it merged.', 'c1:PR-118-A1', 'c4:RUN-2'],
         ['The rules report no open gap for PROV-4.', 'c3:PROV-4'],
       ]),
