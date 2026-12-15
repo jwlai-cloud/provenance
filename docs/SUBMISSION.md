@@ -17,7 +17,7 @@ AI agents now write regulated code, and auditors will ask how it was checked: Pr
 
 ### Inspiration
 
-Teams that build regulated software, like medical device software under IEC 62304, now ship code written by AI coding agents. Branch rules make sure someone approved a pull request. They can't show an auditor which code was AI-written, or that AI-written code touching a safety function got the extra checking it needs. Jira's history alone doesn't answer that: agent work is recorded under the person who started the agent.
+Teams that build regulated software, like medical device software under IEC 62304, now ship code written by AI coding agents. Branch rules make sure someone approved a pull request. They can't show an auditor which code was AI-written, or that AI-written code touching a safety function got the extra checking it needs. Jira's history alone makes that hard to show.
 
 ### What it does
 
@@ -26,13 +26,13 @@ Provenance is a Forge app for Jira and Confluence.
 - **Labels every change** linked to a requirement as human, AI-assisted, AI-authored or unknown, and shows which evidence set the label (an agent account as commit author, an AI co-author trailer, an agent-logs link, a Jira agent session).
 - **Holds AI-written code on a risk control to a higher bar.** It needs three things: approval by a human who didn't run the agent, a linked test that passed after the merge, and a reviewer qualified for the risk class. The panel on the requirement names what is missing.
 - **Blocks "Verified".** A Jira workflow validator refuses "Mark verified" while a gap is open, with the reasons, and fails closed.
-- **Evidence agent:** reads the requirement, its risk controls, tests, changes and the diff, says whether the change touches the safety function, and proposes fixes (a review request to the qualified reviewers, a task to rerun the test). The rules, not the model, decide what is missing. Nothing changes until a project or Jira admin clicks Approve.
+- **Evidence agent:** reads the requirement, its risk controls, tests, changes and the diff (on the demo data; for real Bitbucket pull requests the diff comes from an optional Pipelines step), says whether the change touches the safety function, and proposes fixes (a comment asking the qualified reviewers to review, a task to rerun the test). The rules, not the model, decide what is missing. Nothing changes until a project or Jira admin clicks Approve.
 - **Audit Prep in Rovo:** an auditor's question, such as "show every AI-written change to alarm handling in release 2.3", is answered by a multi-step Auditor agent over Provenance's read-only actions. Every claim cites the row it came from; a claim without evidence is dropped. A rule check lists every change in scope with an open gap, worked out by the rules, so a fluent answer can't leave one out. Provenance first checks that the person asking can see the project.
 - **Change-control record in Confluence** per release: trace matrix, changes with their labels, test runs, open gaps and reviewer groups, built by code; the model writes only the summary, and every sentence cites a row. Sign-off stores the page version and a SHA-256 of its body in Forge storage. Provenance doesn't lock the page: an edit after sign-off shows as "changed since sign-off".
 
 ### How it uses Forge
 
-- **Modules:** `jira:globalPage` (the Provenance page), `jira:issuePanel` (the panel on each work item), `jira:workflowValidator` (the "Verified" gate), `rovo:agent` (Audit Prep), `rovo:skill` (trace regulated changes) and 7 `action` modules, `webtrigger` (the signed Bitbucket webhook), `consumer` queues and a `scheduledTrigger` (agent runs and the record summary), and `llm` (Forge LLMs).
+- **Modules:** `jira:globalPage` (the Provenance page), `jira:issuePanel` (the panel on each work item), `jira:workflowValidator` (the "Verified" gate), `rovo:agent` (Audit Prep), `rovo:skill` (trace regulated changes) and 7 `action` modules, `webtrigger` (the signed Bitbucket webhook, plus two eval triggers that refuse every request without the eval token), `consumer` queues (agent steps and the record summary), a `scheduledTrigger` (a sweep that resumes stalled agent runs), and `llm` (Forge LLMs).
 - **Model calls:** Forge LLMs only, Atlassian-hosted.
 - **Storage:** Forge storage for sign-offs, a kept copy of the signed-off page when it is small enough, pull request diffs and agent runs; Jira project properties for the change history and reviewer groups.
 - **No egress:** the manifest declares no outside hosts. The app is eligible for Runs on Atlassian.
@@ -42,7 +42,7 @@ Provenance is a Forge app for Jira and Confluence.
 
 - **Two AI agents on Forge LLMs:** the Evidence agent (proposes fixes, with approvals) and the Auditor agent (answers auditors, read-only).
 - **Audit Prep** is a `rovo:agent` with a `rovo:skill` and 7 actions that other agents can call too.
-- **Tested against the real model:** a live eval on 10 Dec 2026 passed 10 of 13 Evidence agent scenarios and 7 of 10 Auditor agent scenarios, including the demo question, for $1.51 in total. The failures and what I'm doing about them are tracked in the repository.
+- **Tested against the real model:** a live eval on 10 Dec 2026, calling the agents directly, passed 10 of 13 Evidence agent scenarios and 7 of 10 Auditor agent scenarios, including the demo question, for $1.51 in total. The failures and what I'm doing about them are tracked in the repository.
 
 ### How I built it
 
@@ -79,9 +79,9 @@ Provenance is a Forge app for Jira and Confluence.
 - **Forge technology:** a Forge app on Jira and Confluence, eligible for Runs on Atlassian, using the modules above.
 - **Agents:** Audit Prep (`rovo:agent`, `rovo:skill`, 7 actions) plus two AI agents on Forge LLMs, shown in the video.
 
-### Judge setup (short version; full steps in the README, "Try it")
+### Judge setup (short version; full steps in the README, "Try it", in a slightly different order)
 
-You need a Jira and Confluence Cloud test site where you are a site admin, with Rovo on.
+You need a Jira and Confluence Cloud site where you are a site admin, with Rovo on. Use a test site: the demo adds site-wide items (the issue types Requirement, Risk Control and Test, a demo workflow and scheme, and the Confluence space PROVDEMO).
 
 1. Install Provenance from the installation link in this entry. Add it to Confluence on the same site for the record step.
 2. **Apps → Provenance → Load demo data.** It creates project PROV (a small insulin pump), its work items, a "Verified" workflow and a sample change history.
@@ -92,7 +92,7 @@ You need a Jira and Confluence Cloud test site where you are a site admin, with 
 7. Close the gaps (the demo approval, then **Record a passing run** on the test), and "Mark verified" goes through.
 8. On the Provenance page, **Generate record** for release 2.3 and **Sign off**.
 
-Each site gets at most 20 AI model steps a day. A walk-through fits in most runs; past the cap, the agents stop and say so, and everything else keeps working.
+Each site gets at most 20 AI model steps a day. One walk-through is close to that: an Evidence run can use up to 12, an Auditor question up to 6, and the record summary 1. Past the cap, the agents stop and say so, and everything else keeps working.
 
 ## Cost controls
 
