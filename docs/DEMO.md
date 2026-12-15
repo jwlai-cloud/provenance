@@ -102,7 +102,11 @@ Load demo data refreshes the names on a site loaded before #97. A site with real
 ## Before recording
 
 - **Site:** use a second, clean test site as the main option: install the development build there (Jira and Confluence, one installation), then **Load demo data**. The dev site (one-atlas-vzzq) has leftovers from testing: PR-112's gaps already closed, an earlier agent run and its comment and task, Bitbucket test changes (they appear in Changes, in the Rule check and in a 90% coverage), and signed-off records.
-- **If only the dev site is available:** in the `provenance-history` property of project PROV, remove Dana Lee's approval on PR-112 and the runs of test PROV-3 recorded after 20 Oct 2026 (keep RUN-1 and RUN-2), move PROV-1 back with **Reopen**, then reload the panel. The other leftovers stay.
+- **Dev site (one-atlas-vzzq), state on 15 Dec:** reset without model spend. Dana Lee's approval on PR-112, RUN-3 and the Bitbucket test changes are removed (backup in the project property `provenance-history-backup-20261215`), PROV-1 is back in To Do, and the demo names are the invented ones. PROV-1 shows 2 gaps; coverage is 80%. Still to do there before recording:
+  - **End the old Evidence run on PROV-1.** It waits for approval on a removed Bitbucket test change, which hides "Ask the Evidence agent about PR-112". Click **Reject** on its pending proposals (the run then finishes, which may use one model step).
+  - **Old comments and task:** PROV-1 has 7 Provenance comments from November testing (one names a Bitbucket test PR), and PROV-3 links to task PROV-9. Delete them in Jira, or keep the activity section off screen.
+  - **Release 2.2** shows "⚠️ changed since sign-off" (checked on 15 Dec). It's harmless in beat 8; regenerate it if you want it clean.
+  - **Jira sidebar** lists recommended third-party Jira apps by name: collapse the sidebar or crop it.
 - **Shared runtime:** sync the agent runtime from hub 097b56e (agent.view and describe) before recording; the approval card titles change with it. Then re-check beat 5's on-screen text.
 - **Reviewer groups:** the Class C group on the Provenance page still lists Dana Lee, or the demo approval won't clear the "qualified" gap.
 - **Confluence:** the app is added to Confluence on the same site, and the space PROVDEMO can be written.

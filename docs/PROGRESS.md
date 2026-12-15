@@ -310,3 +310,10 @@ No Forge LLM calls. Three Rovo Chat runs of "Trace requirement PROV-1" with Audi
 - The demo's agent account is now "Pumpline Agent" (an app user, as Bitbucket marks apps) and PR-118's co-author is "Pumpline Assist [bot]". Both still label the same way (ai-authored, ai-assisted). The Provenance page says "the model" instead of the vendor's model name. Detection of real tools is unchanged.
 - Load demo data now refreshes a sample change's commits too (approvals the user added are kept), so a site loaded earlier picks up the new names. A test checks the demo data has no third-party product names.
 - Checked on dev (2.121.0): Load demo data → PR-112 "agent account: Pumpline Agent", PR-118 "trailer … Pumpline Assist [bot]". The dev site still shows real tool names on its Bitbucket test changes (not demo data).
+
+## 2026-12-15 — submission text, production deploy, demo readiness (#14)
+- Production: **2.0.0**, deployed from main 3fd3b01 (176 tests, `forge lint -e production` clean). Variables: `LLM_DAILY_CAP=20` only; no `EVAL_TOKEN`. Not installed anywhere; sharing is the owner's to turn on.
+- `docs/SUBMISSION.md`: the Devpost text, Forge and Agents bonus write-up, judge steps, cost controls. Fact-checked by an independent reviewer against the code.
+- Checked on dev (15 Dec): an edit to the 2.2 record page after sign-off shows "⚠️ changed since sign-off" (left that way: restoring it needs a regenerate, which costs a model call).
+- Dev demo reset (no model spend): the change history was backed up to the project property `provenance-history-backup-20261215`, then Dana Lee's approval on PR-112, RUN-3 and the five Bitbucket test changes were removed, and PROV-1 moved back to To Do with Reopen. Load demo data refreshed the invented names. Result: PROV-1 has 2 gaps, coverage 80%, no third-party names in the app's screens.
+- Still on dev: an Evidence run waiting for approval on PROV-1 (for a removed Bitbucket test change), which hides the "Ask the Evidence agent" button; 7 old Provenance comments on PROV-1; task PROV-9 linked to PROV-3; Jira's sidebar recommends third-party Jira apps by name.

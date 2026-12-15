@@ -5,7 +5,7 @@ Deadline: 23 Dec 2026, 04:00 AWST.
 
 ## Production build
 
-- Production runs **PRODUCTION_VERSION**, deployed from `main` (MAIN_SHA). `npm test` and `forge lint` were run before the deploy.
+- Production runs **2.0.0**, deployed from `main` (3fd3b01) on 15 Dec 2026. `npm test` (176 pass) and `forge lint` (clean) were run before the deploy. The deploy output says it is eligible for Runs on Atlassian.
 - Production variables: `LLM_DAILY_CAP=20`. No `EVAL_TOKEN`, so the live-eval triggers refuse every request in production. No `AUDIT_ANSWER_MODE`.
 - Not installed on any site from production. Sharing is turned on by the app owner; the installation link is kept outside git. Paste it into Devpost from there, never into this repo.
 
