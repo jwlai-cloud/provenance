@@ -7,7 +7,7 @@ Codegeist 2026, Apps for Specialized Industries, Rovo Agents bonus. Solo individ
 - **Differentiator frame:** Jira refusing "Mark verified" on PROV-1 with Provenance's two reasons (beat 4). Hold it for 4 seconds.
 - **Upload:** public YouTube. No music unless it is royalty-free. No third-party trademarks: see "Names on screen" below.
 
-Keys below are the ones on the dev site (PROV-1 requirement, PROV-2 risk control, PROV-3 test). On a new site, Load demo data may give other numbers: check them on the Provenance page before recording and update the voice-over.
+Keys below are the ones on one-atlas-vzzq, where the demo is recorded on the production install (PROV-1 requirement, PROV-2 risk control, PROV-3 test). On a new site, Load demo data may give other numbers: check them on the Provenance page before recording and update the voice-over.
 
 ## Shot list
 
@@ -43,7 +43,7 @@ Beats 3–7 change the demo state and there is no reset, so record them in one p
 
 - **On screen:** back on PROV-1, the Provenance panel. Pan down: the warning **"Cannot be marked Verified: 2 gaps open"** with the two gaps, then **Risk controls and tests** (PROV-2, Class C; test PROV-3), then **Code changes**: PR-112 with one ❌ line for PROV-2 listing both gaps.
 - **Technique:** crop or blur the "Demo: Dana Lee (Class C reviewer) approves PR-112" button during this pan; it is shown in beat 7.
-- **Click path:** open PROV-1 → apps button under the title → **Provenance**. Cut the panel load (it can take up to 30 seconds).
+- **Click path:** open PROV-1 → scroll to the **Provenance** panel (already added on one-atlas-vzzq; on a fresh site, the apps button under the title → **Provenance**). Cut the panel load (it can take up to 30 seconds).
 - **Voice-over (97 words):** "Here's the requirement: the pump stops insulin when the tube is blocked. Its risk control is Class C, the highest risk in this project. PR-112 changed it. Provenance labels it AI-authored, because the commit author is an agent account, and says which evidence set that label. For AI-written code on a risk control, it asks for three things: a human approver who didn't run the agent, a passing test after the merge, and a reviewer qualified for the risk class. Two are missing: no passing test since the merge, and the approver isn't a Class C reviewer."
 
 ### 4. Jira blocks "Verified" (1:17–1:40), the differentiator
@@ -73,7 +73,7 @@ Beats 3–7 change the demo state and there is no reset, so record them in one p
 
 ### 7. Close the gaps (2:57–3:25)
 
-- **On screen:** click **Demo: Dana Lee (Class C reviewer) approves PR-112**. Open test PROV-3 → its panel → **Record a passing run**. Back on PROV-1: **"No verification gaps"** (green). Click **Mark verified**: it goes through.
+- **On screen:** click **Demo: Dana Lee (Class C reviewer) approves PR-112**. Open test PROV-3 → its **Provenance** panel → **Record a passing run**. Back on PROV-1: **"No verification gaps"** (green). Click **Mark verified**: it goes through.
 - **Waits to cut:** each panel reload.
 - **Voice-over (44 words):** "Now the team does the work. A Class C reviewer approves. In real use, that approval comes from Bitbucket through a signed webhook. The test is run again and passes. The panel goes green, and this time Jira lets the requirement move to Verified."
 
@@ -107,9 +107,9 @@ Load demo data refreshes the names on a site loaded before #97. The Bitbucket te
   - The "Mark verified" validator in the demo workflow pointed at the dev install; it now points at production. Checked: "Mark verified" on PROV-1 is refused with Provenance's two reasons.
   - Production posted a fresh "verification gap opened" comment on PROV-1 for beat 1.
   - Audit Prep shows once in the Rovo agent picker.
-- **Still to do right before recording:**
-  - **Raise the production cap** for the recording day (the coordinator does this). Production runs with `LLM_DAILY_CAP=20`, and one walk-through is close to that, plus retakes.
-  - **Old comments and task:** PROV-1 still has 7 Provenance comments from November testing (one names a Bitbucket test PR), and PROV-3 links to task PROV-9. Delete them in Jira, or keep the activity section off screen.
+- **Still to do right before recording, in this order:**
+  - **Raise the production cap** for the recording day and run `forge deploy -e production` (the coordinator does this), before any rehearsal. At `LLM_DAILY_CAP=20`, a rehearsal plus a take plus the record summary goes past the cap.
+  - **Old comments and task:** PROV-1 still has 7 Provenance comments from November testing (one names a Bitbucket test PR), and PROV-3 links to task PROV-9. Delete them in Jira, but keep the newest "verification gap opened" comment (posted by production on 15 Dec, used in beat 1), or keep the activity section off screen.
   - **Release 2.2** shows "⚠️ changed since sign-off" (checked on 15 Dec) and 2.3 shows "signed before sign-offs were kept in Forge storage". Beat 8 regenerates 2.3, so this is fine; regenerate 2.2 if you want it clean.
   - **Jira sidebar** lists recommended third-party Jira apps by name ("GitHub Copilot for Jira", "Cursor"): collapse the sidebar or crop it.
   - **Rehearse beat 6** once in Rovo (it uses model calls).
@@ -125,8 +125,8 @@ Load demo data refreshes the names on a site loaded before #97. The Bitbucket te
 ## Gaps (claims not yet true or not yet checked)
 
 - **Auditor agent on a real model:** its live eval passed the demo question (10 Dec, 7 of 10 overall). It has not yet been seen answering in Rovo Chat on the real model: check it in the rehearsal.
-- **"Changed since sign-off" after an edit:** checked on the site on 15 Dec (release 2.2).
-- **No demo reset:** after a rehearsal that closes the gaps, resetting needs a hand edit of the project property (see the backup above) and Reopen on PROV-1.
+- **"Changed since sign-off" after an edit:** checked on 15 Dec on release 2.2 (edited under the dev install; production's panel shows the same warning).
+- **No demo reset:** after a rehearsal that closes the gaps, resetting needs a hand edit of the project property (see the backup above) and Reopen on PROV-1. Load demo data won't redo the validator for an existing project (#100).
 - **Evidence agent proposals:** chosen by the model, so they can differ per run. The approval cards show the tool names (Provenance's tools have no readable descriptions yet).
 - **Names on screen:** fixed in the demo data (#97), and the Bitbucket test changes are removed from PROV's history. The old comments and Jira's sidebar still need handling (see above).
 - **Bitbucket:** the demo uses the bundled sample history. A real Bitbucket pull request works through the webhook but is not shown, and the Pipelines diff step has had no real run.
