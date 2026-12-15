@@ -97,7 +97,7 @@ Beats 3–7 change the demo state and there is no reset, so record them in one p
 
 The demo data uses invented names only (#97): the agent account is **Pumpline Agent** and the AI assistant in PR-118's co-author trailer is **Pumpline Assist [bot]**. The Provenance page says "the model", not a vendor. Atlassian products (Jira, Confluence, Rovo, Bitbucket, Forge) are the platform the video must show. The voice-over names no third-party products.
 
-A site loaded with demo data before #97 still has the old names in its stored history: record on a site loaded after #97 (see "Before recording").
+Load demo data refreshes the names on a site loaded before #97. A site with real Bitbucket test changes (like the dev site) still shows real tool names on those: record on a clean site (see "Before recording"). PR-121's label shows "Rovo Dev", an Atlassian product, which is fine.
 
 ## Before recording
 
@@ -118,6 +118,6 @@ A site loaded with demo data before #97 still has the old names in its stored hi
 - **"Changed since sign-off" after an edit:** shown by the code and unit tests, and edits before sign-off and a changed project property were checked on the dev site (9 Dec). An edit after sign-off on the site has not been checked in the current version: do it in the rehearsal.
 - **No demo reset:** recording needs a clean site or a hand edit of the project property.
 - **Evidence agent proposals:** chosen by the model, so they can differ per run. The approval cards show tool names until the runtime sync.
-- **Names on screen:** fixed in the code (#97). The dev site's stored history still has the old names, so record on a site loaded after the fix.
+- **Names on screen:** fixed in the demo data (#97); Load demo data refreshes them on an existing site. The dev site also has Bitbucket test changes that name real tools, and older agent comments and tasks: record on a clean site only.
 - **Bitbucket:** the demo uses the bundled sample history. A real Bitbucket pull request works through the webhook but is not shown, and the Pipelines diff step has had no real run.
 - **Coverage number:** 80% on fresh demo data; read it off the screen.

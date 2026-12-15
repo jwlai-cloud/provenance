@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { label, runners, checkChange, evaluate, coverage, trailers } from './provenance.js';
+import { label, runners, checkChange, evaluate, coverage, trailers, isAgent } from './provenance.js';
 import { HISTORY, REVIEWER_GROUPS, PEOPLE, withKeys } from './sample.js';
 
 const keys = { REQ_TUBE: 'P-1', RC_TUBE: 'P-2', TEST_TUBE: 'P-3', REQ_BATTERY: 'P-4', RC_BATTERY: 'P-5', TEST_BATTERY: 'P-6', REQ_HISTORY: 'P-7' };
@@ -209,4 +209,26 @@ test('reloading demo data refreshes sample commits (new names) and keeps the app
   assert.equal(merged.commits[0].author.name, 'Pumpline Agent');
   assert.ok(merged.approvals.some((a) => a.name === 'Dana Lee'));
   assert.equal(label(merged).label, 'ai-authored');
+});
+
+test('the invented agent account still counts as an agent, and PR-112 keeps both gaps (#97)', async () => {
+  const { HISTORY, PEOPLE, REVIEWER_GROUPS } = await import('./sample.js');
+  assert.equal(isAgent(PEOPLE.agent), true);
+  const change = HISTORY.changes.find((c) => c.id === 'PR-112');
+  const r = checkChange({ change, riskControl: { key: 'RC_TUBE', riskClass: 'C', testKeys: ['TEST_TUBE'] }, history: HISTORY, reviewerGroups: REVIEWER_GROUPS });
+  assert.deepEqual(r.missing.map((m) => m.code).sort(), ['qualified', 'test']);
+});
+
+test('no third-party product names in on-screen text: UI, record page, prompts, Rovo manifest text (#97)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const files = ['../frontend/home.jsx', '../frontend/panel.jsx', '../record.js', '../../prompts/agent.txt', '../agent/auditor.js', '../agent/evidence.js', '../demo.js'];
+  const names = /\b(claude code|copilot|anthropic|openai|chatgpt|gemini|cursor|codex|devin|github)\b|claude opus/i;
+  for (const f of files) {
+    const hits = read(f).split('\n').filter((l) => names.test(l));
+    assert.deepEqual(hits, [], f);
+  }
+  // The manifest's model id ("claude") is configuration, not shown; its text fields must be clean.
+  const manifestText = read('../../manifest.yml').split('\n').filter((l) => /(description|name|title|conversationStarters|- ")/.test(l));
+  assert.deepEqual(manifestText.filter((l) => names.test(l)), []);
 });
